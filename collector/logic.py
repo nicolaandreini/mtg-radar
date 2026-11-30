@@ -42,26 +42,42 @@ def deal_threshold(price_eur):
     return 0.37 - 0.22 * math.log(price_eur / 2) / math.log(25)
 
 
-def find_deal(listings):
-    pool = [p for p in listings if clean(p) and is_zero(p) and _cents(p) >= 50]
-    if not pool:
+MIN_COPIES = 10   # Zero copies in the compared pool: thin pools make random prices look like deals
+OUTLIER = 3       # next price above OUTLIER x Cardmarket avg7 = placeholder price, not a real comparison
+
+
+def find_deal(listings, langs=None, cm=None, min_copies=MIN_COPIES):
+    """Cheapest Zero listing vs the next Zero listing (any condition) among languages `langs` (None = all)."""
+    pool = [p for p in listings if clean(p) and is_zero(p) and _cents(p) >= 50
+            and (langs is None or _ph(p).get("mtg_language") in langs)]
+    copies = sum(p["quantity"] for p in pool)
+    if len(pool) < 2 or copies < min_copies:
         return None
     c = min(pool, key=_cents)
-    others = [p for p in pool if p["id"] != c["id"]]
-    same = [p for p in others if _ph(p).get("mtg_language") == _ph(c).get("mtg_language")]
-    rest = same or others
-    if not rest:
+    n = min((p for p in pool if p["id"] != c["id"]), key=_cents)
+    if cm and _cents(n) > OUTLIER * cm:
         return None
-    n = min(rest, key=_cents)
     saving = _cents(n) - _cents(c)
     discount = 1 - _cents(c) / _cents(n)
     if saving < 200 or discount < deal_threshold(_cents(c) / 100):
         return None
     return {"product_id": c["id"], "price": _cents(c), "next_price": _cents(n),
-            "saving": saving, "discount": discount, "lang": _ph(c).get("mtg_language"),
+            "saving": saving, "discount": discount, "lang": _ph(c).get("mtg_language"), "copies": copies,
             "condition": _ph(c).get("condition"), "next_condition": _ph(n).get("condition"),
             "cond_warning": _rank(c) >= 3 and _rank(c) > _rank(n),
             "country": c["user"].get("country_code"), "one_day": c["user"].get("one_day_ready", False)}
+
+
+def lang_profiles(listings):
+    """Language filters offered on the site: all, en+it, and each language present."""
+    present = sorted({_ph(p).get("mtg_language") for p in listings if is_zero(p)} - {None})
+    return {"all": None, "en+it": {"en", "it"}, **{l: {l} for l in present}}
+
+
+def change7(vals):
+    """Relative change from the oldest to the newest of the last 7 non-None values; None if not computable."""
+    v = [x for x in vals[-7:] if x is not None]
+    return round((v[-1] - v[0]) / v[0], 4) if len(v) >= 2 and v[0] else None
 
 
 def estimate_sales(prev, curr):

@@ -81,7 +81,12 @@ function pager(host, more, items, add) {
 }
 
 // ---------- deals ----------
-const D = { q: "", set: "", foil: "", min: "", max: "", disc: "", sort: "discount" };
+const D = { q: "", set: "", foil: "", min: "", max: "", disc: "", lang: "all", sort: "discount" };
+const LANG = { all: "Tutte le lingue", "en+it": "Inglese + italiano", en: "Solo inglese", it: "Solo italiano", fr: "Solo francese", de: "Solo tedesco", es: "Solo spagnolo", pt: "Solo portoghese", jp: "Solo giapponese", ko: "Solo coreano", ru: "Solo russo", "zh-CN": "Solo cinese (sempl.)", "zh-TW": "Solo cinese (trad.)" };
+const langLabel = (k) => LANG[k] || "Solo " + k.toUpperCase();
+// signed % change; for stock a fall is the spike signal, for price a rise
+const pct = (v, cls) => v == null ? "–" : h("span", { class: cls }, (v > 0 ? "+" : "") + (v * 100).toFixed(1).replace(".", ",") + "%");
+const setsOf = (g) => (g.set_names || g.sets.map((s) => s.toUpperCase())).join(", ");
 const SORTS = { discount: (a, b) => b.discount - a.discount, saving: (a, b) => b.saving - a.saving, price: (a, b) => a.price - b.price };
 
 function dealCard(d) {
@@ -101,7 +106,8 @@ function dealCard(d) {
         "2° prezzo", h("b", {}, eur(d.next_price)),
         "Condizione", h("b", { title: `${d.condition} (2ª offerta: ${d.next_condition})` }, `${c(d.condition)} · 2ª ${c(d.next_condition)}`),
         "Lingua", h("b", {}, (d.lang || "").toUpperCase()),
-        "Trend CM", h("b", {}, eur(d.cm))),
+        "Copie Zero", h("b", {}, num(d.copies)),
+        "CM media 7 gg", h("b", {}, eur(d.cm))),
       h("a", { class: "btn", href: ctUrl(d.bp), target: "_blank", rel: "noopener" }, "Compra →")));
 }
 
@@ -115,18 +121,20 @@ async function dealsPage() {
   const update = () => {
     const q = D.q.trim().toLowerCase();
     const items = all.filter((d) =>
-      (!q || d.name.toLowerCase().includes(q)) && (!D.set || d.set === D.set) && foilOk(D, d.foil) &&
+      (d.prof || "all") === D.lang && (!q || d.name.toLowerCase().includes(q)) && (!D.set || d.set === D.set) && foilOk(D, d.foil) &&
       priceOk(D, d.price) && (D.disc === "" || d.discount * 100 >= D.disc)).sort(SORTS[D.sort]);
-    count.textContent = `${num(items.length)} offerte${items.length !== all.length ? ` su ${num(all.length)}` : ""}`;
+    count.textContent = `${num(items.length)} offerte`;
     pager(grid, more, items, (s) => grid.append(...s.map(dealCard)));
     if (!items.length) { grid.replaceChildren(h("p", { class: "msg" }, "Nessuna offerta con questi filtri.")); more.hidden = true; }
   };
+  const profs = [...new Set(all.map((d) => d.prof || "all"))].sort((a, b) => (a === "all" ? -1 : b === "all" ? 1 : a === "en+it" ? -1 : b === "en+it" ? 1 : langLabel(a).localeCompare(langLabel(b))));
   const extra = [
+    field("Lingua", sel(D, "lang", profs.map((k) => [k, langLabel(k)]), update)),
     field("Sconto ≥ %", inp(D, "disc", { type: "number", min: 0, max: 100, placeholder: "0" }, update)),
     field("Ordina per", sel(D, "sort", [["discount", "Sconto"], ["saving", "Risparmio €"], ["price", "Prezzo"]], update))];
   const page = h("section", {},
     h("h1", {}, "Offerte CardTrader Zero"),
-    h("p", { class: "sub" }, "Offerte Zero molto più economiche della successiva, aggiornate ogni giorno."),
+    h("p", { class: "sub" }, "Offerte Zero molto più economiche della successiva offerta Zero (stessa selezione di lingue), con almeno 10 copie Zero disponibili. Aggiornate ogni giorno."),
     filterBar(D, update, sets, extra), count, grid, h("p", { class: "more" }, more));
   update();
   return page;
@@ -135,8 +143,8 @@ async function dealsPage() {
 // ---------- radar ----------
 const R = { q: "", set: "", foil: "", min: "", max: "", risk: "", sort: "risk", dir: -1 };
 const COLS = [
-  ["risk", "Rischio"], ["name", "Carta"], ["price", "Prezzo Zero", 1], ["cm", "Trend CM", 1],
-  ["stock", "Stock", 1], ["sales7", "Vend. 7 gg (stima)", 1], ["cover", "Copertura (gg)", 1], [null, "Stock 14 gg"]];
+  ["risk", "Rischio"], ["name", "Carta"], ["price", "Prezzo Zero", 1], ["price_chg7", "Prezzo 7 gg", 1], ["cm", "CM media 7 gg", 1],
+  ["stock", "Stock", 1], ["stock_chg7", "Stock 7 gg", 1], ["sales7", "Vend. 7 gg (stima)", 1], ["cover", "Copertura (gg)", 1], [null, "Stock 14 gg"]];
 
 function spark(vals) {
   const w = 84, hh = 26, p = 3;
@@ -161,16 +169,17 @@ function radarRow(g) {
     h("td", {}, r == null ? h("span", { class: "risk na" }, "dati insufficienti") : h("span", { class: "risk" + (r >= 67 ? " hi" : r >= 34 ? " mid" : "") }, Math.round(r))),
     h("td", {}, h("div", { class: "who" }, img(g.sf, g.name),
       h("div", {}, h("a", { class: "name", href: gidHref(g) }, g.name),
-        h("div", { class: "set" }, g.sets.map((s) => s.toUpperCase()).join(", "), g.foil && " · ", g.foil && h("span", { class: "badge foil" }, "Foil"))))),
-    h("td", { class: "num" }, priceOf(g)), h("td", { class: "num" }, eur(g.cm)),
-    h("td", { class: "num" }, num(g.stock)), h("td", { class: "num" }, num(g.sales7, 1)),
+        h("div", { class: "set" }, setsOf(g), g.foil && " · ", g.foil && h("span", { class: "badge foil" }, "Foil"))))),
+    h("td", { class: "num" }, priceOf(g)), h("td", { class: "num" }, pct(g.price_chg7, g.price_chg7 > 0 ? "up" : "")), h("td", { class: "num" }, eur(g.cm)),
+    h("td", { class: "num" }, num(g.stock)), h("td", { class: "num" }, pct(g.stock_chg7, g.stock_chg7 < 0 ? "up" : "")), h("td", { class: "num" }, num(g.sales7, 1)),
     h("td", { class: "num" }, g.cover == null ? "–" : num(g.cover, 1)),
     h("td", {}, spark(g.spark)));
 }
 
 async function radarPage() {
   const all = await load("radar.json");
-  const sets = [...new Set(all.flatMap((g) => g.sets))].sort().map((s) => [s, s.toUpperCase()]);
+  const sets = [...new Map(all.flatMap((g) => g.sets.map((c, i) => [c, (g.set_names || [])[i] || c.toUpperCase()]))).entries()]
+    .sort((a, b) => a[1].localeCompare(b[1]));
   const body = h("tbody");
   const more = h("button", { class: "btn ghost", type: "button" });
   const count = h("p", { class: "count" });
@@ -257,10 +266,10 @@ async function cardPage(gid) {
       img(g.sf, g.name, "normal"),
       h("div", {},
         h("h1", {}, g.name),
-        h("p", { class: "sub" }, g.sets.map((s) => s.toUpperCase()).join(", "), g.foil ? " · Foil" : ""),
+        h("p", { class: "sub" }, setsOf(g), g.foil ? " · Foil" : ""),
         h("div", { class: "stats" },
-          stat("Prezzo Zero", priceOf(g)), stat("Trend CM", eur(g.cm)),
-          stat("Stock", num(g.stock)), stat("Vend. 7 gg (stima)", num(g.sales7, 1)),
+          stat("Prezzo Zero", priceOf(g)), stat("Prezzo 7 gg", pct(g.price_chg7, g.price_chg7 > 0 ? "up" : "")), stat("CM media 7 gg", eur(g.cm)),
+          stat("Stock", num(g.stock)), stat("Stock 7 gg", pct(g.stock_chg7, g.stock_chg7 < 0 ? "up" : "")), stat("Vend. 7 gg (stima)", num(g.sales7, 1)),
           stat("Copertura", g.cover == null ? "–" : num(g.cover, 1) + " gg"),
           stat("Rischio", r == null ? "dati insufficienti" : Math.round(r))),
         h("a", { class: "btn", href: ctUrl(g.bp), target: "_blank", rel: "noopener" }, "Vedi su CardTrader →"))));
@@ -271,15 +280,15 @@ async function cardPage(gid) {
     const price = rows.map((x) => (x[1] == null ? null : x[1] / 100));
     const cm = rows.map((x) => (x[2] == null ? null : x[2] / 100));
     page.append(h("div", { class: "charts" },
-      chartBox("Prezzo Zero vs Cardmarket", "Prezzo minimo Zero e trend Cardmarket, in €.",
-        () => chartCfg("line", labels, [line("Prezzo Zero", price, C.blue), line("Trend Cardmarket", cm, C.orange)], { money: true, legend: true })),
+      chartBox("Prezzo Zero vs Cardmarket", "Prezzo minimo Zero e media Cardmarket a 7 giorni, in €.",
+        () => chartCfg("line", labels, [line("Prezzo Zero", price, C.blue), line("Cardmarket media 7 gg", cm, C.orange)], { money: true, legend: true })),
       chartBox("Stock", "Copie totali in vendita (tutte le offerte).",
         () => chartCfg("line", labels, [line("Stock", rows.map((x) => x[3]), C.blue)])),
       chartBox("Vendite stimate al giorno", "Stima dalle variazioni delle offerte, non dati reali di vendita.",
         () => chartCfg("bar", labels, [{ label: "Vendite stimate", data: rows.map((x) => x[4]), backgroundColor: C.blue, borderRadius: 3, maxBarThickness: 28 }]))));
     page.append(h("details", {}, h("summary", {}, "Tabella dati"),
       h("div", { class: "tablewrap" }, h("table", {},
-        h("thead", {}, h("tr", {}, ["Data", "Prezzo Zero", "Trend CM", "Stock", "Vendite stimate"].map((t, i) => h("th", { class: i ? "num" : "" }, t)))),
+        h("thead", {}, h("tr", {}, ["Data", "Prezzo Zero", "CM media 7 gg", "Stock", "Vendite stimate"].map((t, i) => h("th", { class: i ? "num" : "" }, t)))),
         h("tbody", {}, [...rows].reverse().map((x) => h("tr", {}, h("td", {}, fdate(x[0])),
           h("td", { class: "num" }, eur(x[1])), h("td", { class: "num" }, eur(x[2])), h("td", { class: "num" }, num(x[3])), h("td", { class: "num" }, num(x[4], 1)))))))));
   }
@@ -287,8 +296,8 @@ async function cardPage(gid) {
   if (hist.members.length) {
     page.append(h("h2", {}, "Versioni nel gruppo"),
       h("div", { class: "tablewrap" }, h("table", {},
-        h("thead", {}, h("tr", {}, ["Edizione", "Prezzo Zero", "Trend CM", "Stock", ""].map((t, i) => h("th", { class: i && i < 4 ? "num" : "" }, t)))),
-        h("tbody", {}, hist.members.map((m) => h("tr", {}, h("td", {}, m.set.toUpperCase()),
+        h("thead", {}, h("tr", {}, ["Edizione", "Prezzo Zero", "CM media 7 gg", "Stock", ""].map((t, i) => h("th", { class: i && i < 4 ? "num" : "" }, t)))),
+        h("tbody", {}, hist.members.map((m) => h("tr", {}, h("td", {}, m.set_name || m.set.toUpperCase()),
           h("td", { class: "num" }, eur(m.price)), h("td", { class: "num" }, eur(m.cm)), h("td", { class: "num" }, num(m.stock)),
           h("td", {}, h("a", { href: ctUrl(m.bp), target: "_blank", rel: "noopener" }, "CardTrader →"))))))));
   }

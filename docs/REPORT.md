@@ -30,6 +30,7 @@ Un push su `main` non raccoglie dati: ripubblica solo il sito con i dati esisten
 | `collector/logic.py` | Funzioni pure: `ref_price`, `deal_threshold`, `find_deal`, `estimate_sales`, `group_variants`, `group_series`, `risk_score`, `diff_events`. **Qui stanno le soglie da tarare.** |
 | `collector/ct.py` | Client API CardTrader (limite 8 richieste/s, ritentativi) |
 | `collector/scryfall.py` | Download del file Scryfall e dei set in uscita |
+| `collector/cardmarket.py` | Listino prezzi pubblico Cardmarket (media 7 giorni) |
 | `collector/collect.py` | Orchestrazione: legge lo stato, raccoglie, scrive JSON e stato |
 | `collector/test_logic.py`, `test_collect.py` | Test offline (`python3 collector/test_logic.py` deve stampare `ok`) |
 | `site/index.html`, `app.js`, `style.css` | Il sito: HTML/CSS/JS senza build, grafici con Chart.js da CDN |
@@ -38,11 +39,16 @@ Un push su `main` non raccoglie dati: ripubblica solo il sito con i dati esisten
 
 ## Regole implementate (valori attuali)
 - **Variante** = carta × foil. **Prezzo di riferimento** = minimo Zero NM/Mint, inglese, non graded/signed/altered.
-- **Offerta Zero**: si confronta la più economica con la seconda più economica Zero (stessa lingua, altrimenti qualsiasi lingua; condizione libera).
+- **Offerta Zero** (modifiche del 30/11, pomeriggio): per ogni filtro di lingua si confronta la Zero più economica con la seconda Zero più economica tra le offerte di quelle lingue, in qualsiasi condizione.
+  - Filtri di lingua: tutte, inglese + italiano, e una per ogni lingua presente.
+  - Serve un minimo di **10 copie Zero** nel gruppo di offerte confrontato (`MIN_COPIES` in `logic.py`).
+  - Si scarta il confronto se la seconda offerta costa più di 3 volte la media Cardmarket a 7 giorni (`OUTLIER`): esclude i prezzi messi a caso tipo 9.999.999 €.
   - È un'offerta se risparmi ≥ 2 € e lo sconto è ≥ 37% a 2 €, che scende in modo logaritmico fino al 15% a 50 €.
   - Le offerte sotto 0,50 € sono escluse.
   - Badge "⚠ condizione peggiore" se la più economica è MP o peggio ed è in condizione peggiore della seconda.
-  - Badge "sotto Cardmarket" se prezzo < 80% del trend CM.
+  - Badge "sotto Cardmarket" se prezzo < 80% della media CM a 7 giorni.
+- **Cardmarket**: media a 7 giorni (`avg7` / `avg7-foil`) dal listino pubblico di Cardmarket (`collector/cardmarket.py`), collegata tramite `card_market_ids` di CardTrader. Se manca, si usa il trend di Scryfall.
+- **Radar**: colonne "Prezzo 7 gg" e "Stock 7 gg" (variazione % tra il valore più vecchio e il più recente degli ultimi 7 giorni). Le espansioni sono mostrate con il nome per intero.
 - **Vendite stimate**: cali di quantità + 0,5 × quantità delle offerte sparite. Se nello stesso giorno ci sono due giri, le vendite si sommano.
 - **Gruppi (ristampe accorpate)**: stesso nome e stesso foil, prezzi consecutivi entro il rapporto `GROUP_RATIO = 1.25`.
 - **Radar**: solo gruppi con prezzo ≥ 0,30 €. Il rischio parte dopo 3 giorni di dati.

@@ -11,6 +11,7 @@ import zlib
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import collect
+import cardmarket
 import ct
 import scryfall
 
@@ -22,9 +23,10 @@ cards = [{"id": "s1", "name": "Bolt", "set": "aaa", "prices": {"eur": "1.00"}, "
 with open(bulk, "w") as f:
     f.write("\n".join(json.dumps(c) for c in cards))  # mtime = today, so no download
 scryfall.upcoming_sets = lambda t: []
+cardmarket.avg7_index = lambda: {77: (250, None)}  # Cardmarket avg7 beats the Scryfall trend
 ct.magic_expansions = lambda: [{"id": 1, "code": "aaa", "name": "A"}, {"id": 2, "code": "bbb", "name": "B"}]
 ct.single_card_category_id = lambda: 9
-ct.blueprints = lambda e: [{"id": 10 * e, "category_id": 9, "name": ["", "Bolt", "Shock"][e], "scryfall_id": {1: "s1", 2: "s3"}[e]}]
+ct.blueprints = lambda e: [{"id": 10 * e, "category_id": 9, "name": ["", "Bolt", "Shock"][e], "scryfall_id": {1: "s1", 2: "s3"}[e], "card_market_ids": {1: [], 2: [77]}[e]}]
 qty, fail, gone = {1: 10, 2: 10}, {"x": None}, {"x": None}
 
 
@@ -45,7 +47,9 @@ meta = lambda: json.load(open(out + "/meta.json"))
 
 collect.main(args)  # (a) first run
 h = hist()
-assert h["10:n"] == [[h["10:n"][0][0], 100, 100, 10, 0]] and h["20:n"][0][4] == 0
+assert h["10:n"] == [[h["10:n"][0][0], 100, 100, 10, 0]] and h["20:n"][0][4] == 0 and h["20:n"][0][2] == 250
+r0 = {g["name"]: g for g in json.load(open(out + "/radar.json"))}
+assert r0["Bolt"]["set_names"] == ["A"] and r0["Bolt"]["stock_chg7"] is None
 assert json.load(open(st + "/events.json")) == [] and json.load(open(out + "/events.json"))["events"] == []
 names = json.load(gzip.open(st + "/names.json.gz", "rt"))
 assert names["Bolt"]["sets"] == ["aaa"]  # digital printing is not a reprint
@@ -130,7 +134,7 @@ collect.main(args)
 radar = json.load(open(out + "/radar.json"))
 assert [(r["gid"], r["price"], r["sets"], "stale_price" in r) for r in radar] == [("Bolt|n|10", 110, ["aaa", "bbb"], False)], radar
 e = json.load(open(out + f"/history/{collect.shard_of('Bolt')}.json"))["Bolt|n|10"]
-assert {"bp": 10, "set": "aaa", "price": None, "cm": 100, "stock": 0} in e["members"]
+assert {"bp": 10, "set": "aaa", "set_name": "A", "price": None, "cm": 100, "stock": 0} in e["members"]
 assert e["series"] == [[day(1), 100, 100, 12, 1], [day(0), 110, 100, 4, 2]], e["series"]  # 200-day row: state only
 assert hist()["10:n"][0][0] == day(200) and hist()["10:n"][-1][3:] == [0, 2]  # 4 vanished copies count 0.5 each
 

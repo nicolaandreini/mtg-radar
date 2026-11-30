@@ -10,6 +10,7 @@ from collections import defaultdict
 from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime, timedelta, timezone
 
+import cardmarket
 import ct
 import logic
 import scryfall
@@ -71,7 +72,7 @@ def _foil(p):
     return str(p.get("properties_hash", {}).get("mtg_foil")).lower() == "true"
 
 
-def fetch_expansion(exp, cat, idx, tracked=frozenset()):
+def fetch_expansion(exp, cat, idx, tracked=frozenset(), cmk=None):
     """Returns (variant records, snapshot rows). Raw payloads never leave this function.
     Tracked variants with no listings today get a sold-out record (price None, stock 0)."""
     bps = {b["id"]: b for b in ct.blueprints(exp["id"]) if b.get("category_id") == cat}
@@ -89,12 +90,15 @@ def fetch_expansion(exp, cat, idx, tracked=frozenset()):
         b = bps[bp]
         vk = f"{bp}:{'f' if foil else 'n'}"
         sf = b.get("scryfall_id")
-        cm = idx.get(sf, (None, None))[1 if foil else 0]
+        # Cardmarket 7-day average (price guide by idProduct); Scryfall trend only as fallback
+        cm = next((v[1 if foil else 0] for i in b.get("card_market_ids") or [] if (v := (cmk or {}).get(i)) and v[1 if foil else 0]),
+                  None) or idx.get(sf, (None, None))[1 if foil else 0]
+        deals = {k: d for k, langs in logic.lang_profiles(ls).items() if (d := logic.find_deal(ls, langs, cm))}
         recs.append({"vk": vk, "bp": bp, "name": b["name"], "sf": sf, "foil": foil, "set": exp["code"],
                      "set_name": exp["name"], "price": logic.ref_price(ls), "cm": cm,
                      "stock": sum(p["quantity"] for p in ls),
                      "stock_zero": sum(p["quantity"] for p in ls if logic.is_zero(p)),
-                     "deal": logic.find_deal(ls)})
+                     "deals": deals})
         snap += [(p["id"], vk, p["quantity"], exp["id"]) for p in ls]
     return recs, snap
 
@@ -156,6 +160,11 @@ def main(argv=None):
     st = lambda f: os.path.join(a.state, f)
 
     idx, curr_names = scryfall_index(a.bulk)
+    try:
+        cmk = cardmarket.avg7_index()
+    except Exception as e:  # fall back to Scryfall's trend for this run
+        print(f"cardmarket price guide failed: {type(e).__name__}", file=sys.stderr)
+        cmk = {}
     prev_names = _load(st("names.json.gz"), {})
     history = load_history(a.state)
     prev_snap = _read_snapshot(st("snapshot.csv.gz"))
@@ -177,7 +186,7 @@ def main(argv=None):
 
     def work(exp):
         try:
-            return exp, fetch_expansion(exp, cat, idx, tracked)
+            return exp, fetch_expansion(exp, cat, idx, tracked, cmk)
         except Exception as e:  # one bad expansion must not stop the run; never log headers/tokens
             print(f"expansion {exp.get('code')} failed: {type(e).__name__}", file=sys.stderr)
             return exp, None
@@ -261,22 +270,27 @@ def main(argv=None):
         sales7 = sum(x[4] for x in last7)
         stock = sum(v["stock"] for v in g)
         gid = f"{cheap['name']}|{'f' if cheap['foil'] else 'n'}|{min(v['bp'] for v in g)}"
-        rec = {"gid": gid, "name": cheap["name"], "foil": cheap["foil"], "sets": list(dict.fromkeys(v["set"] for v in g)),
+        sets = dict.fromkeys((v["set"], v["set_name"]) for v in g)
+        rec = {"gid": gid, "name": cheap["name"], "foil": cheap["foil"], "sets": [c for c, _ in sets],
+               "set_names": [n for _, n in sets],
                "bp": cheap["bp"], "sf": cheap["sf"], "price": price, "cm": cheap["cm"],
                "stock": stock, "stock_zero": sum(v["stock_zero"] for v in g),
                "sales7": sales7,
                "cover": round(stock / (sales7 / len(last7)), 1) if sales7 else None,
                "risk": logic.risk_score(series, ev_by_name.get(cheap["name"], []), today),
+               "stock_chg7": logic.change7([x[3] for x in series]),
+               "price_chg7": logic.change7([x[1] for x in series]),
                "spark": [x[3] for x in series[-14:]]}
         if not live:
             rec["stale_price"] = True  # whole group sold out: last known price
         radar.append(rec)
         # the card page reads only its shard: radar record + recent series + members
         shards[shard_of(cheap["name"])][gid] = {"radar": rec, "series": [x for x in series if x[0] >= site_cut], "members": [
-            {"bp": v["bp"], "set": v["set"], "price": v["now"], "cm": v["cm"], "stock": v["stock"]} for v in g]}
+            {"bp": v["bp"], "set": v["set"], "set_name": v["set_name"], "price": v["now"], "cm": v["cm"], "stock": v["stock"]} for v in g]}
 
     deals = sorted(({"bp": r["bp"], "name": r["name"], "set": r["set"], "set_name": r["set_name"],
-                     "foil": r["foil"], "sf": r["sf"], "cm": r["cm"], **r["deal"]} for r in recs if r["deal"]),
+                     "foil": r["foil"], "sf": r["sf"], "cm": r["cm"], "prof": k, **d}
+                    for r in recs for k, d in r["deals"].items()),
                    key=lambda d: -d["saving"])
 
     out = lambda f: os.path.join(a.out, f)
@@ -292,7 +306,7 @@ def main(argv=None):
     _write(out("events.json"), _dump({"events": events, "upcoming": upcoming}))
     _write(out("meta.json"), _dump({"updated": now.strftime("%Y-%m-%dT%H:%M:%SZ"),
                                     "expansions_ok": len(ok_ids), "expansions_failed": failed,
-                                    "variants": len(recs), "deals": len(deals)}))
+                                    "variants": len(recs), "deals": sum(d["prof"] == "all" for d in deals)}))
     print(f"ok={len(ok_ids)} failed={failed} variants={len(recs)} radar={len(radar)} deals={len(deals)}")
 
 

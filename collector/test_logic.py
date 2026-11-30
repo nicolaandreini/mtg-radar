@@ -1,8 +1,8 @@
 from logic import *
 
 
-def L(id, cents, cond="Near Mint", lang="en", zero=True, foil=False, graded=False, **flags):
-    return {"id": id, "blueprint_id": id + 1000, "quantity": 1,
+def L(id, cents, cond="Near Mint", lang="en", zero=True, foil=False, graded=False, qty=1, **flags):
+    return {"id": id, "blueprint_id": id + 1000, "quantity": qty,
             "price": {"cents": cents, "currency": "EUR"},
             "properties_hash": {"condition": cond, "mtg_language": lang, "mtg_foil": foil,
                                 "signed": False, "altered": False, **flags},
@@ -22,17 +22,41 @@ def test_threshold():
 
 
 def test_deal():
-    d = find_deal([L(1, 300), L(2, 1000)])
+    fd = lambda ls, **k: find_deal(ls, min_copies=1, **k)  # rule tests, copies tested below
+    d = fd([L(1, 300), L(2, 1000)])
     assert abs(d["discount"] - 0.7) < 1e-9 and d["saving"] == 700
     assert d["product_id"] == 1 and d["price"] == 300 and d["next_price"] == 1000 and d["country"] == "IT" and d["one_day"] is False
-    assert find_deal([L(1, 300), L(2, 450)]) is None
-    assert find_deal([L(1, 300, "Slightly Played"), L(2, 1000)])["cond_warning"] is False
-    assert find_deal([L(1, 300, "Played"), L(2, 1000)])["cond_warning"] is True
-    assert find_deal([L(1, 300, "Played"), L(2, 1000, "Played")])["cond_warning"] is False
-    assert find_deal([L(1, 300, graded=True), L(2, 1000)]) is None
-    assert find_deal([L(1, 30), L(2, 1000)]) is None
-    d = find_deal([L(1, 30), L(2, 300), L(3, 1000)])
+    assert fd([L(1, 300), L(2, 450)]) is None
+    assert fd([L(1, 300, "Slightly Played"), L(2, 1000)])["cond_warning"] is False
+    assert fd([L(1, 300, "Played"), L(2, 1000)])["cond_warning"] is True
+    assert fd([L(1, 300, "Played"), L(2, 1000, "Played")])["cond_warning"] is False
+    assert fd([L(1, 300, graded=True), L(2, 1000)]) is None
+    assert fd([L(1, 30), L(2, 1000)]) is None
+    d = fd([L(1, 30), L(2, 300), L(3, 1000)])
     assert d["price"] == 300 and d["next_price"] == 1000 and d["product_id"] == 2
+
+
+def test_deal_guards():
+    # thin pool: fewer than MIN_COPIES Zero copies -> no deal
+    assert find_deal([L(1, 300), L(2, 1000)]) is None
+    assert find_deal([L(1, 300, qty=5), L(2, 1000, qty=5)])["copies"] == 10
+    # placeholder next price (> OUTLIER x Cardmarket avg7) -> no deal; without cm it stays
+    big = [L(1, 300, qty=9), L(2, 99999999)]
+    assert find_deal(big, cm=400) is None and find_deal(big) is not None
+    # language pools: the comparison happens inside the chosen languages
+    ls = [L(1, 300, lang="jp", qty=10), L(2, 1000, lang="jp"), L(3, 350, qty=10), L(4, 1200)]
+    assert find_deal(ls) is None  # all languages pooled: 3,00 vs 3,50 is no deal
+    assert find_deal(ls, langs={"jp"})["next_price"] == 1000
+    assert find_deal(ls, langs={"en"})["price"] == 350
+    assert find_deal(ls, langs={"en", "it"})["next_price"] == 1200
+    assert find_deal(ls, langs={"it"}) is None
+    assert set(lang_profiles(ls)) == {"all", "en+it", "en", "jp"}
+
+
+def test_change7():
+    assert change7([100, None, 80]) == -0.2
+    assert change7([None, 50]) is None and change7([0, 5]) is None
+    assert change7(list(range(1, 20))) == round((19 - 13) / 13, 4)
 
 
 def V(name, price, foil=False, **kw):
@@ -96,6 +120,8 @@ if __name__ == "__main__":
     test_ref_price()
     test_threshold()
     test_deal()
+    test_deal_guards()
+    test_change7()
     test_estimate_sales()
     test_group_variants()
     test_group_series()

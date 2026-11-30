@@ -139,3 +139,6 @@ Link CardTrader: `https://www.cardtrader.com/en/cards/<blueprint_id>` + referral
 - Repo **pubblico** `nicolaandreini/mtg-radar` → https://nicolaandreini.github.io/mtg-radar
 - Token come Secret `CARDTRADER_TOKEN`.
 - Design approvato il 2026-11-30.
+
+## Aggiornamento 30/11 (richieste di Nicola)
+Offerte: pool per filtro di lingua, ≥ 10 copie Zero, seconda offerta ≤ 3× media CM 7 gg. Cardmarket = avg7 dal listino pubblico. Radar: variazione % 7 gg di stock e prezzo, nomi completi delle espansioni. Dettagli in `docs/REPORT.md`.
