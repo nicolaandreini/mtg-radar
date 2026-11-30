@@ -14,7 +14,7 @@ Documento per riprendere il progetto e fare modifiche. Il progetto completo è i
 | Esecuzioni | tab *Actions* del repo, workflow `collect` |
 
 ## Come funziona
-1. **GitHub Actions** (`.github/workflows/collect.yml`) gira ogni ora (al minuto 0; il file Scryfall è in cache e si scarica una volta al giorno), oppure a mano: *Actions → collect → Run workflow*, o da terminale `gh workflow run collect.yml`.
+1. **GitHub Actions** (`.github/workflows/collect.yml`) gira ogni ora (al minuto 17, perché GitHub salta spesso i cron al minuto 0; il file Scryfall è in cache e si scarica una volta al giorno), oppure a mano: *Actions → collect → Run workflow*, o da terminale `gh workflow run collect.yml`.
 2. Ripristina lo stato dal branch `data` e lo snapshot dalla cache, poi lancia i test offline.
 3. `collector/collect.py` scarica le offerte di tutti gli 802 set Magic da CardTrader (in circa 9 minuti) e il file giornaliero di Scryfall (prezzi Cardmarket, legalità, stampe). Calcola offerte, storico, gruppi, rischio ed eventi.
 4. Pubblica lo stato sul branch `data` e salva lo snapshot in cache.
@@ -45,7 +45,7 @@ Un push su `main` non raccoglie dati: ripubblica solo il sito con i dati esisten
   - Serve un minimo di **10 copie Zero** nel gruppo di offerte confrontato (`MIN_COPIES` in `logic.py`).
   - Si scarta il confronto se la seconda offerta costa più di 3 volte la media Cardmarket a 7 giorni (`OUTLIER`): esclude i prezzi messi a caso tipo 9.999.999 €. Le carte senza prezzo Cardmarket non generano offerte.
   - È un'offerta se risparmi ≥ 2 € e lo sconto è ≥ 37% a 2 €, che scende in modo logaritmico fino al 15% a 50 €.
-  - Le offerte sotto 0,50 € sono escluse.
+  - Le offerte sotto 0,50 € sono escluse, ma le copie sotto 0,50 € restano nel confronto: se esiste una copia più economica, la carta non è un affare.
   - Badge "⚠ condizione peggiore" se la più economica è MP o peggio ed è in condizione peggiore della seconda.
   - Badge "sotto Cardmarket" se prezzo < 80% della media CM a 7 giorni.
 - **Cardmarket**: media a 7 giorni (`avg7` / `avg7-foil`) dal listino pubblico di Cardmarket (`collector/cardmarket.py`), collegata tramite `card_market_ids` di CardTrader. Se manca, si usa il trend di Scryfall.

@@ -1,6 +1,6 @@
 name: collect
 on:
-  schedule: [{ cron: "0 * * * *" }]
+  schedule: [{ cron: "17 * * * *" }]
   workflow_dispatch:
   push:
     branches: [main]

@@ -32,8 +32,7 @@ def test_deal():
     assert fd([L(1, 300, "Played"), L(2, 1000, "Played")])["cond_warning"] is False
     assert fd([L(1, 300, graded=True), L(2, 1000)]) is None
     assert fd([L(1, 30), L(2, 1000)]) is None
-    d = fd([L(1, 30), L(2, 300), L(3, 1000)])
-    assert d["price"] == 300 and d["next_price"] == 1000 and d["product_id"] == 2
+    assert fd([L(1, 45), L(2, 47), L(3, 55), L(4, 267)]) is None  # Agent of Erebos: 0,55 is not the cheapest
 
 
 def test_deal_guards():
