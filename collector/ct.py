@@ -1,4 +1,5 @@
 """CardTrader v2 client. Token only from env CARDTRADER_TOKEN."""
+import http.client
 import json
 import os
 import threading
@@ -39,18 +40,18 @@ def get(path, **params):
             with urllib.request.urlopen(req, timeout=TIMEOUT) as r:
                 return json.load(r)
         except urllib.error.HTTPError as e:
-            if e.code == 429:
-                err = e
-                time.sleep(2)
-            elif e.code == 503:
-                err = e
-                try:
-                    time.sleep(float(e.headers.get("Retry-After", 5)))
-                except ValueError:
-                    time.sleep(5)
-            else:
+            if e.code not in (429, 500, 502, 503, 504):
                 raise RuntimeError(f"CardTrader GET {path} -> HTTP {e.code}") from None
-        except (urllib.error.URLError, OSError, json.JSONDecodeError) as e:  # network, timeout, truncated JSON
+            err = e
+            delay = 2 if e.code == 429 else 5
+            if e.code == 503:
+                try:
+                    delay = float(e.headers.get("Retry-After", 5))
+                except ValueError:
+                    pass
+            time.sleep(delay)
+        except (urllib.error.URLError, http.client.HTTPException, OSError, json.JSONDecodeError) as e:
+            # network, timeout, IncompleteRead, truncated JSON
             err = e
             time.sleep(2)
     raise RuntimeError(f"CardTrader GET {path} failed after {TRIES} tries: {err}")
