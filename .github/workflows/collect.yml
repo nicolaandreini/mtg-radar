@@ -19,7 +19,10 @@ jobs:
     steps:
       - uses: actions/checkout@v7
       - name: Restore data branch
-        run: git clone --depth 1 -b data https://github.com/${{ github.repository }} state || mkdir -p state
+        run: |
+          # missing branch (ls-remote exit 2) -> fresh state; unreachable (any other error) -> fail, never wipe history
+          set +e; git ls-remote --exit-code --heads https://github.com/${{ github.repository }} data >/dev/null; rc=$?; set -e
+          case $rc in 0) git clone --depth 1 -b data https://github.com/${{ github.repository }} state ;; 2) mkdir -p state ;; *) echo "data branch unreachable ($rc)"; exit 1 ;; esac
       - uses: actions/cache/restore@v6
         with:
           path: state/snapshot.csv.gz
