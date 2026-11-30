@@ -35,8 +35,48 @@ def test_deal():
     assert d["price"] == 300 and d["next_price"] == 1000 and d["product_id"] == 2
 
 
+def V(name, price, foil=False, **kw):
+    return {"name": name, "foil": foil, "price": price, **kw}
+
+
+def test_estimate_sales():
+    assert estimate_sales({1: 4, 2: 1}, {1: 1, 3: 5}) == 3.5
+    assert estimate_sales({}, {1: 4}) == 0
+
+
+def test_group_variants():
+    vs = [V("A", 400), V("A", 130), V("A", 100), V("A", 110), V("A", 105, foil=True), V("A", None)]
+    g = [[v["price"] for v in grp] for grp in group_variants(vs)]
+    assert sorted(g) == [[100, 110, 130], [105], [400]], g
+
+
+def test_group_series():
+    a = [["2026-01-01", 100, 150, 5, 1.0], ["2026-01-02", None, None, 4, 0.5]]
+    b = [["2026-01-01", 90, None, 3, 2.0], ["2026-01-02", 120, 200, 2, 1.0]]
+    assert group_series([a, b]) == [["2026-01-01", 90, None, 8, 3.0], ["2026-01-02", 120, 200, 6, 1.5]]
+
+
+def _s(stocks, sales, price=100, cm=100):
+    return [["2026-01-%02d" % (i + 1), price, cm, st, sa] for i, (st, sa) in enumerate(zip(stocks, sales))]
+
+
+def test_risk():
+    assert risk_score(_s([1, 1], [0, 0]), [], "2026-01-10") is None
+    assert risk_score(_s([100] * 5, [0] * 5), [], "2026-01-10") == 0
+    hot = _s([100, 80, 60, 40, 20], [20] * 5, cm=200)
+    r = risk_score(hot, [], "2026-01-10")
+    assert r >= 65, r
+    assert risk_score(hot, [{"date": "2026-01-05", "type": "reprint"}], "2026-01-10") < r
+    assert risk_score(hot, [{"date": "2025-01-05", "type": "reprint"}], "2026-01-10") == r
+    assert risk_score(hot, [{"date": "2026-01-05", "type": "unban"}], "2026-01-10") > r
+
+
 if __name__ == "__main__":
     test_ref_price()
     test_threshold()
     test_deal()
+    test_estimate_sales()
+    test_group_variants()
+    test_group_series()
+    test_risk()
     print("ok")
