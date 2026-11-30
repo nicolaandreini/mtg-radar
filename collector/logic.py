@@ -39,11 +39,10 @@ def deal_threshold(price_eur):
 
 
 def find_deal(listings):
-    pool = [p for p in listings if clean(p) and is_zero(p)]
-    cands = [p for p in pool if _cents(p) >= 50]
-    if not cands:
+    pool = [p for p in listings if clean(p) and is_zero(p) and _cents(p) >= 50]
+    if not pool:
         return None
-    c = min(cands, key=_cents)
+    c = min(pool, key=_cents)
     others = [p for p in pool if p["id"] != c["id"]]
     same = [p for p in others if _ph(p).get("mtg_language") == _ph(c).get("mtg_language")]
     rest = same or others
@@ -54,7 +53,7 @@ def find_deal(listings):
     discount = 1 - _cents(c) / _cents(n)
     if saving < 200 or discount < deal_threshold(_cents(c) / 100):
         return None
-    return {"product_id": c["blueprint_id"], "price": _cents(c), "next_price": _cents(n),
+    return {"product_id": c["id"], "price": _cents(c), "next_price": _cents(n),
             "saving": saving, "discount": discount, "lang": _ph(c).get("mtg_language"),
             "condition": _ph(c).get("condition"), "next_condition": _ph(n).get("condition"),
             "cond_warning": _rank(c) >= 3 and _rank(c) > _rank(n),

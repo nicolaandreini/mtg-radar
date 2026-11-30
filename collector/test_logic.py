@@ -2,7 +2,7 @@ from logic import *
 
 
 def L(id, cents, cond="Near Mint", lang="en", zero=True, foil=False, graded=False, **flags):
-    return {"id": id, "blueprint_id": 1, "quantity": 1,
+    return {"id": id, "blueprint_id": id + 1000, "quantity": 1,
             "price": {"cents": cents, "currency": "EUR"},
             "properties_hash": {"condition": cond, "mtg_language": lang, "mtg_foil": foil,
                                 "signed": False, "altered": False, **flags},
@@ -24,13 +24,15 @@ def test_threshold():
 def test_deal():
     d = find_deal([L(1, 300), L(2, 1000)])
     assert abs(d["discount"] - 0.7) < 1e-9 and d["saving"] == 700
-    assert d["price"] == 300 and d["next_price"] == 1000 and d["country"] == "IT" and d["one_day"] is False
+    assert d["product_id"] == 1 and d["price"] == 300 and d["next_price"] == 1000 and d["country"] == "IT" and d["one_day"] is False
     assert find_deal([L(1, 300), L(2, 450)]) is None
     assert find_deal([L(1, 300, "Slightly Played"), L(2, 1000)])["cond_warning"] is False
     assert find_deal([L(1, 300, "Played"), L(2, 1000)])["cond_warning"] is True
     assert find_deal([L(1, 300, "Played"), L(2, 1000, "Played")])["cond_warning"] is False
     assert find_deal([L(1, 300, graded=True), L(2, 1000)]) is None
     assert find_deal([L(1, 30), L(2, 1000)]) is None
+    d = find_deal([L(1, 30), L(2, 300), L(3, 1000)])
+    assert d["price"] == 300 and d["next_price"] == 1000 and d["product_id"] == 2
 
 
 if __name__ == "__main__":
