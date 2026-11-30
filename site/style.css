@@ -172,3 +172,5 @@ input.fee { width: 90px; }
 .badge.st-gone { background: var(--bad-bg); color: var(--bad-ink); }
 .badge.st-warn { background: var(--warn-bg); color: var(--warn-ink); }
 @media (max-width: 520px) { .movers { grid-template-columns: 1fr; } }
+.acts { display: flex; gap: 6px; }
+.body .btn.ghost { margin-top: 6px; }

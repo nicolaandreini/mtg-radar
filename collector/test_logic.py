@@ -25,7 +25,7 @@ def test_deal():
     fd = lambda ls, **k: find_deal(ls, min_copies=1, **k)  # rule tests, copies tested below
     d = fd([L(1, 300), L(2, 1000)])
     assert abs(d["discount"] - 0.7) < 1e-9 and d["saving"] == 700
-    assert d["product_id"] == 1 and d["price"] == 300 and d["next_price"] == 1000 and d["country"] == "IT" and d["one_day"] is False
+    assert d["product_id"] == 1 and d["price"] == 300 and d["next_price"] == 1000 and d["country"] == "IT" and d["one_day"] is False and d["qty"] == 1
     assert fd([L(1, 300), L(2, 450)]) is None
     assert fd([L(1, 300, "Slightly Played"), L(2, 1000)])["cond_warning"] is False
     assert fd([L(1, 300, "Played"), L(2, 1000)])["cond_warning"] is True

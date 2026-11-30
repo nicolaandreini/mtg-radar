@@ -78,6 +78,7 @@ Un push su `main` non raccoglie dati: ripubblica solo il sito con i dati esisten
     - una volta al giorno, le tue carte in vendita su CardTrader: prezzo Zero +20% in 7 giorni, oppure il tuo prezzo sotto il minimo Zero.
   - Ogni avviso non si ripete per 7 giorni.
   - L'inventario non viene mai salvato. La lista delle carte seguite sta in `telegram.json` sul branch `data`, che è **pubblico**.
+- **Copia testo** (offerte): copia negli appunti link CardTrader con share_code, prezzo e copie della più economica, prossima offerta, media CM 7 gg (etichetta "Trend Cardmarket"), lingua, foil, condizione. Formato in `tgText` (`site/app.js`).
 - **Preferite** (stella ☆) su offerte, radar, storico e movers: filtro "Solo preferite". Restano salvate nel browser.
 - **Margine su Cardmarket**: media CM 7 gg × (1 − commissione CM) − prezzo Zero × (1 + costi CT Zero). Commissioni modificabili nella pagina offerte (predefinite 5% e 0%). Si può ordinare per margine.
 - **Movers**: le 25 carte con prezzo in salita e stock in calo, a 24 ore e a 7 giorni.

@@ -124,6 +124,24 @@ const setsOf = (g) => (g.set_names || g.sets.map((s) => s.toUpperCase())).join("
 const SORTS = { discount: (a, b) => b.discount - a.discount, saving: (a, b) => b.saving - a.saving, price: (a, b) => a.price - b.price,
   margin: (a, b) => (margin(b) ?? -1e12) - (margin(a) ?? -1e12) };
 
+// testo per il canale Telegram, copiato negli appunti
+const e2 = (c) => (c / 100).toFixed(2) + "€";
+const tgText = (d) => [withRef("https://www.cardtrader.com/en/cards/" + d.bp),
+  `Prezzo: ${e2(d.price)}` + (d.qty ? ` > ${d.qty} ${d.qty === 1 ? "copia" : "copie"}` : ""),
+  `Prossima offerta: ${e2(d.next_price)}`,
+  d.cm && `Trend Cardmarket: ${e2(d.cm)}`,
+  `Lingua: ${(d.lang || "").toUpperCase()}`, `Foil: ${d.foil ? "SI" : "NO"}`, `Condizione: ${COND[d.condition] || d.condition}`,
+].filter(Boolean).join("\n");
+function tgBtn(d, cls) {
+  const b = h("button", { type: "button", class: cls, title: "Copia il testo da incollare su Telegram" }, "Copia testo");
+  b.onclick = async () => {
+    try { await navigator.clipboard.writeText(tgText(d)); b.textContent = "Copiato ✓"; }
+    catch { prompt("Copia il testo:", tgText(d)); }
+    setTimeout(() => (b.textContent = "Copia testo"), 1500);
+  };
+  return b;
+}
+
 function dealCard(d) {
   const below = d.cm && d.price < 0.8 * d.cm;
   const c = (x) => COND[x] || x;
@@ -144,7 +162,8 @@ function dealCard(d) {
         "Copie Zero", h("b", {}, num(d.copies)),
         "CM media 7 gg", h("b", {}, eur(d.cm)),
         "Margine su CM", h("b", {}, marginEl(d))),
-      h("a", { class: "btn", href: ctUrl(d.bp), target: "_blank", rel: "noopener" }, "Compra →")));
+      h("a", { class: "btn", href: ctUrl(d.bp), target: "_blank", rel: "noopener" }, "Compra →"),
+      tgBtn(d, "btn ghost")));
 }
 
 // "migliori": sconto più alto sulla seconda offerta, tra quelle sotto o in linea con Cardmarket
@@ -166,7 +185,8 @@ function dealRow(d) {
     h("td", {}, `${c(d.condition)} · 2ª ${c(d.next_condition)}`),
     h("td", {}, (d.lang || "").toUpperCase()), h("td", { class: "num" }, num(d.copies)),
     h("td", { class: "num" }, eur(d.cm)), h("td", { class: "num" }, marginEl(d)),
-    h("td", {}, h("a", { class: "btn sm", href: ctUrl(d.bp), target: "_blank", rel: "noopener" }, "Compra →")));
+    h("td", {}, h("div", { class: "acts" }, h("a", { class: "btn sm", href: ctUrl(d.bp), target: "_blank", rel: "noopener" }, "Compra →"),
+      tgBtn(d, "btn sm ghost"))));
 }
 
 async function dealsPage() {

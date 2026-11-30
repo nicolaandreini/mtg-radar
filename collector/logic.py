@@ -70,7 +70,7 @@ def find_deal(listings, langs=None, cm=None, min_copies=MIN_COPIES, conds=None):
     # cheapest under 0,50 = no deal, but cheaper copies still count: they make the next one no bargain
     if _cents(c) < 50 or saving < 200 or discount < deal_threshold(_cents(c) / 100):
         return None
-    return {"product_id": c["id"], "price": _cents(c), "next_price": _cents(n),
+    return {"product_id": c["id"], "price": _cents(c), "qty": c["quantity"], "next_price": _cents(n),
             "saving": saving, "discount": discount, "lang": _ph(c).get("mtg_language"), "copies": copies,
             "condition": _ph(c).get("condition"), "next_condition": _ph(n).get("condition"),
             "cond_warning": _rank(c) >= 3 and _rank(c) > _rank(n),
