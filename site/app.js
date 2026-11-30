@@ -112,21 +112,48 @@ function dealCard(d) {
       h("a", { class: "btn", href: ctUrl(d.bp), target: "_blank", rel: "noopener" }, "Compra →")));
 }
 
+// "migliori": euro risparmiati pesati per lo sconto (premia sconti forti su carte che valgono)
+const score = (d) => d.saving * d.discount;
+
+function dealRow(d) {
+  const below = d.cm && d.price < 0.8 * d.cm;
+  const c = (x) => COND[x] || x;
+  return h("tr", {},
+    h("td", {}, h("div", { class: "who" }, img(d.sf, d.name),
+      h("div", {}, h("a", { class: "name", href: ctUrl(d.bp), target: "_blank", rel: "noopener" }, d.name),
+        h("div", { class: "set" }, d.set_name, d.foil && " · ", d.foil && h("span", { class: "badge foil" }, "Foil")),
+        (below || d.cond_warning) && h("div", { class: "badges" },
+          below && h("span", { class: "badge cm" }, "sotto Cardmarket"),
+          d.cond_warning && h("span", { class: "badge warn" }, "⚠ condizione peggiore"))))),
+    h("td", { class: "num" }, h("b", {}, eur(d.price))),
+    h("td", { class: "num" }, h("span", { class: "disc" }, "−" + Math.round(d.discount * 100) + "%")),
+    h("td", { class: "num" }, eur(d.next_price)), h("td", { class: "num" }, eur(d.saving)),
+    h("td", {}, `${c(d.condition)} · 2ª ${c(d.next_condition)}`),
+    h("td", {}, (d.lang || "").toUpperCase()), h("td", { class: "num" }, num(d.copies)),
+    h("td", { class: "num" }, eur(d.cm)),
+    h("td", {}, h("a", { class: "btn sm", href: ctUrl(d.bp), target: "_blank", rel: "noopener" }, "Compra →")));
+}
+
 async function dealsPage() {
   const all = await load("deals.json");
   const sets = [...new Map(all.map((d) => [d.set, d.set_name])).entries()]
     .sort((a, b) => a[1].localeCompare(b[1])).map(([c, n]) => [c, n]);
-  const grid = h("div", { class: "grid" });
+  const best = h("div", { class: "grid best" });
+  const body = h("tbody");
   const more = h("button", { class: "btn ghost", type: "button" });
   const count = h("p", { class: "count" });
   const update = () => {
     const q = D.q.trim().toLowerCase();
     const items = all.filter((d) =>
       (d.prof || "all") === D.lang && (d.pc || "all") === D.cond && (!q || d.name.toLowerCase().includes(q)) && (!D.set || d.set === D.set) && foilOk(D, d.foil) &&
-      priceOk(D, d.price) && (D.disc === "" || d.discount * 100 >= D.disc)).sort(SORTS[D.sort]);
+      priceOk(D, d.price) && (D.disc === "" || d.discount * 100 >= D.disc));
+    const top = [...items].sort((a, b) => score(b) - score(a)).slice(0, 10);
+    const inTop = new Set(top);
+    const rest = items.filter((d) => !inTop.has(d)).sort(SORTS[D.sort]);
     count.textContent = `${num(items.length)} offerte`;
-    pager(grid, more, items, (s) => grid.append(...s.map(dealCard)));
-    if (!items.length) { grid.replaceChildren(h("p", { class: "msg" }, "Nessuna offerta con questi filtri.")); more.hidden = true; }
+    best.replaceChildren(...(top.length ? top.map(dealCard) : [h("p", { class: "msg" }, "Nessuna offerta con questi filtri.")]));
+    pager(body, more, rest, (s) => body.append(...s.map(dealRow)));
+    if (!rest.length) more.hidden = true;
   };
   const profs = [...new Set(all.map((d) => d.prof || "all"))].sort((a, b) => (a === "all" ? -1 : b === "all" ? 1 : a === "en+it" ? -1 : b === "en+it" ? 1 : langLabel(a).localeCompare(langLabel(b))));
   if (!profs.includes(D.lang)) D.lang = profs[0]; // dati senza filtri di lingua: "Tutte"
@@ -135,11 +162,19 @@ async function dealsPage() {
     field("Lingua", sel(D, "lang", profs.map((k) => [k, langLabel(k)]), update)),
     field("Condizioni", sel(D, "cond", CONDS, update)),
     field("Sconto ≥ %", inp(D, "disc", { type: "number", min: 0, max: 100, placeholder: "0" }, update)),
-    field("Ordina per", sel(D, "sort", [["discount", "Sconto"], ["saving", "Risparmio €"], ["price", "Prezzo"]], update))];
+    field("Ordina elenco per", sel(D, "sort", [["discount", "Sconto"], ["saving", "Risparmio €"], ["price", "Prezzo"]], update))];
   const page = h("section", {},
     h("h1", {}, "Offerte CardTrader Zero"),
-    h("p", { class: "sub" }, "Offerte Zero molto più economiche della successiva offerta Zero nelle lingue e condizioni scelte, con almeno 10 copie Zero disponibili. Aggiornate ogni giorno."),
-    filterBar(D, update, sets, extra), count, grid, h("p", { class: "more" }, more));
+    h("p", { class: "sub" }, "Offerte Zero molto più economiche della successiva offerta Zero nelle lingue e condizioni scelte, con almeno 10 copie Zero disponibili. Aggiornate ogni 3 ore."),
+    filterBar(D, update, sets, extra), count,
+    h("h2", {}, "Le 10 migliori offerte"),
+    h("p", { class: "muted small" }, "Ordinate per euro risparmiati × sconto."),
+    best,
+    h("h2", {}, "Tutte le altre offerte"),
+    h("div", { class: "tablewrap" }, h("table", { class: "deals" },
+      h("thead", {}, h("tr", {}, ["Carta", "Prezzo", "Sconto", "2° prezzo", "Risparmi", "Condizione", "Lingua", "Copie Zero", "CM 7 gg", ""]
+        .map((t, i) => h("th", { class: [1, 2, 3, 4, 7, 8].includes(i) ? "num" : "" }, t)))), body)),
+    h("p", { class: "more" }, more));
   update();
   return page;
 }

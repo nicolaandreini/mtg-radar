@@ -149,3 +149,10 @@ summary { cursor: pointer; color: var(--accent-ink); font-weight: 600; }
 [hidden] { display: none !important; }
 .stale { display: block; font-size: .75rem; font-weight: 400; color: var(--ink2); }
 .up { color: #c2410c; font-weight: 600; } /* segnale spike: stock in calo o prezzo in salita */
+/* offerte: top 10 a schede, poi elenco compatto */
+.grid.best { grid-template-columns: repeat(auto-fill, minmax(190px, 1fr)); gap: 14px; margin-bottom: 8px; }
+.small { font-size: .85rem; margin: -6px 0 12px; }
+table.deals td { vertical-align: middle; }
+table.deals .badges { margin-top: 4px; }
+.disc { display: inline-block; background: var(--accent-ink); color: #fff; font-weight: 700; padding: 2px 8px; border-radius: 999px; font-size: .85rem; }
+.btn.sm { padding: 6px 12px; font-size: .85rem; border-radius: 8px; white-space: nowrap; }

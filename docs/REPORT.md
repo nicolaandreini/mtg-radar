@@ -14,7 +14,7 @@ Documento per riprendere il progetto e fare modifiche. Il progetto completo è i
 | Esecuzioni | tab *Actions* del repo, workflow `collect` |
 
 ## Come funziona
-1. **GitHub Actions** (`.github/workflows/collect.yml`) gira alle 05:00 e alle 17:00 UTC, oppure a mano: *Actions → collect → Run workflow*, o da terminale `gh workflow run collect.yml`.
+1. **GitHub Actions** (`.github/workflows/collect.yml`) gira ogni 3 ore (00, 03, 06, … UTC), oppure a mano: *Actions → collect → Run workflow*, o da terminale `gh workflow run collect.yml`.
 2. Ripristina lo stato dal branch `data` e lo snapshot dalla cache, poi lancia i test offline.
 3. `collector/collect.py` scarica le offerte di tutti gli 802 set Magic da CardTrader (in circa 9 minuti) e il file giornaliero di Scryfall (prezzi Cardmarket, legalità, stampe). Calcola offerte, storico, gruppi, rischio ed eventi.
 4. Pubblica lo stato sul branch `data` e salva lo snapshot in cache.
@@ -49,6 +49,7 @@ Un push su `main` non raccoglie dati: ripubblica solo il sito con i dati esisten
   - Badge "⚠ condizione peggiore" se la più economica è MP o peggio ed è in condizione peggiore della seconda.
   - Badge "sotto Cardmarket" se prezzo < 80% della media CM a 7 giorni.
 - **Cardmarket**: media a 7 giorni (`avg7` / `avg7-foil`) dal listino pubblico di Cardmarket (`collector/cardmarket.py`), collegata tramite `card_market_ids` di CardTrader. Se manca, si usa il trend di Scryfall.
+- **Pagina offerte**: in cima le 10 migliori (euro risparmiati × sconto, con i filtri scelti), sotto l'elenco compatto a righe di tutte le altre.
 - **Radar**: colonne "Prezzo 7 gg" e "Stock 7 gg" (variazione % tra il valore più vecchio e il più recente degli ultimi 7 giorni). Le espansioni sono mostrate con il nome per intero.
 - **Vendite stimate**: cali di quantità + 0,5 × quantità delle offerte sparite. Se nello stesso giorno ci sono due giri, le vendite si sommano.
 - **Gruppi (ristampe accorpate)**: stesso nome e stesso foil, prezzi consecutivi entro il rapporto `GROUP_RATIO = 1.25`.
