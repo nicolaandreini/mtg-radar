@@ -2,7 +2,14 @@ import math
 from datetime import date, timedelta
 
 GROUP_RATIO = 1.25
-WEIGHTS = {"cover": 30, "drop": 25, "accel": 20, "gap": 15, "event": 10}
+WEIGHTS = {"cover": 25, "drop": 25, "accel": 20, "gap": 10, "event": 10, "demand": 10}
+REF = "share_code=nicolaninoandreini"
+
+
+def with_ref(url):
+    """Same rule as site/ref.js: ?share_code=... or &share_code=..., before any #fragment."""
+    base, hash_, frag = url.partition("#")
+    return base + ("&" if "?" in base else "?") + REF + hash_ + frag
 
 COND_RANK = {"Mint": 0, "Near Mint": 1, "Slightly Played": 2, "Moderately Played": 3,
              "Played": 4, "Heavily Played": 5, "Poor": 6}
@@ -80,9 +87,9 @@ def lang_profiles(listings):
     return {"all": None, "en+it": {"en", "it"}, **{l: {l} for l in present}}
 
 
-def change7(vals):
-    """Relative change from the oldest to the newest of the last 7 non-None values; None if not computable."""
-    v = [x for x in vals[-7:] if x is not None]
+def change7(vals, n=7):
+    """Relative change from the oldest to the newest of the last n non-None values (n=2: last day); None if not computable."""
+    v = [x for x in vals if x is not None][-n:]
     return round((v[-1] - v[0]) / v[0], 4) if len(v) >= 2 and v[0] else None
 
 
@@ -131,7 +138,7 @@ def _clamp(x):
     return max(0.0, min(1.0, x))
 
 
-def risk_score(series, events, today):
+def risk_score(series, events, today, edh=None):
     if len(series) < 3:
         return None
     last7, last30 = series[-7:], series[-30:]
@@ -146,7 +153,8 @@ def risk_score(series, events, today):
     since = (date.fromisoformat(today) - timedelta(days=30)).isoformat()
     types = {e["type"] for e in events if e["date"] >= since}
     s_event = 1 if types & {"unban", "legal"} else -1 if "reprint" in types else 0
-    s = {"cover": s_cover, "drop": s_drop, "accel": s_accel, "gap": s_gap, "event": s_event}
+    s_demand = _clamp(1 - edh / 10000) if edh else 0  # EDHREC rank: 1 = most played in Commander
+    s = {"cover": s_cover, "drop": s_drop, "accel": s_accel, "gap": s_gap, "event": s_event, "demand": s_demand}
     return round(max(0, min(100, sum(WEIGHTS[k] * s[k] for k in WEIGHTS))))
 
 
@@ -175,3 +183,18 @@ def diff_events(prev, curr, today):
         for code in set(c["sets"]) - set(p["sets"]):
             out.append({"date": today, "type": "reprint", "name": name, "set": code})
     return sorted(out, key=lambda e: (e["type"], e["name"], e.get("format") or e.get("set")))
+
+
+def _median(xs):
+    xs = sorted(xs)
+    return None if not xs else (xs[len(xs) // 2] if len(xs) % 2 else (xs[len(xs) // 2 - 1] + xs[len(xs) // 2]) / 2)
+
+
+def verify_stats(logged, now):
+    """logged {gid: [risk, price_then]}, now {gid: price_now}: does high risk (>=67) rise more than low risk (<34)?"""
+    out = {}
+    for k, ok in (("high", lambda r: r >= 67), ("low", lambda r: r < 34)):
+        ch = [now[g] / p - 1 for g, (r, p) in logged.items() if ok(r) and p and now.get(g)]
+        out[k] = {"n": len(ch), "median": None if not ch else round(_median(ch), 4),
+                  "hit": None if not ch else round(sum(c >= 0.2 for c in ch) / len(ch), 4)}
+    return out

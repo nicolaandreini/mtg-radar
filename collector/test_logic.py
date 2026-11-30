@@ -61,9 +61,17 @@ def test_deal_conds():
     assert find_deal(ls, conds=COND_PROFILES["nm-sp"]) is None  # 10,00 vs 12,00: no deal, and only 2 copies
 
 
+def test_ref_verify():
+    assert with_ref("https://x.com/cards/1") == "https://x.com/cards/1?share_code=nicolaninoandreini"
+    assert with_ref("https://x.com/a?b=1#t") == "https://x.com/a?b=1&share_code=nicolaninoandreini#t"
+    v = verify_stats({"a": [80, 100], "b": [70, 100], "c": [10, 100], "d": [90, None]}, {"a": 150, "b": 110, "c": 90})
+    assert v["high"] == {"n": 2, "median": 0.3, "hit": 0.5} and v["low"] == {"n": 1, "median": -0.1, "hit": 0.0}
+
+
 def test_change7():
     assert change7([100, None, 80]) == -0.2
     assert change7([None, 50]) is None and change7([0, 5]) is None
+    assert change7([100, 90, 120], 2) == round(30 / 90, 4)
     assert change7(list(range(1, 20))) == round((19 - 13) / 13, 4)
 
 
@@ -97,7 +105,8 @@ def test_risk():
     assert risk_score(_s([100] * 5, [0] * 5), [], "2026-01-10") == 0
     hot = _s([100, 80, 60, 40, 20], [20] * 5, cm=200)
     r = risk_score(hot, [], "2026-01-10")
-    assert r >= 65, r
+    assert r >= 55, r  # cover 24,6 + drop 25 + gap 10 with the current WEIGHTS
+    assert risk_score(hot, [], "2026-01-10", edh=100) >= r + 9  # top EDHREC demand adds ~the full demand weight
     assert risk_score(hot, [{"date": "2026-01-05", "type": "reprint"}], "2026-01-10") < r
     assert risk_score(hot, [{"date": "2025-01-05", "type": "reprint"}], "2026-01-10") == r
     assert risk_score(hot, [{"date": "2026-01-05", "type": "unban"}], "2026-01-10") > r
@@ -130,6 +139,7 @@ if __name__ == "__main__":
     test_deal()
     test_deal_guards()
     test_deal_conds()
+    test_ref_verify()
     test_change7()
     test_estimate_sales()
     test_group_variants()

@@ -66,6 +66,27 @@ Un push su `main` non raccoglie dati: ripubblica solo il sito con i dati esisten
   - Set in uscita.
 - **Storico**: nello stato si tengono 365 giorni; nel sito si mostrano gli ultimi 120 giorni (limite di 1 GB di GitHub Pages).
 
+## Funzioni aggiunte il 30/11 (sera)
+- **Bot Telegram** (`collector/notify.py`, bot t.me/MTG_radar_bot). Secret `TELEGRAM_TOKEN` e `TELEGRAM_CHAT_ID`; risponde solo a quell'ID. Gira a ogni raccolta, quindi risponde ai comandi entro un'ora.
+  - Comandi: `/segui <carta>`, `/smetti <carta>`, `/lista`, `/soglia <0-100>`, `/aiuto`.
+  - Avvisi:
+    - nuove top 10 offerte (Inglese + italiano, NM + SP + MP);
+    - carte seguite: rischio ≥ soglia, stock −20% o prezzo +15% in un giorno, offerte;
+    - una volta al giorno, le tue carte in vendita su CardTrader: prezzo Zero +20% in 7 giorni, oppure il tuo prezzo sotto il minimo Zero.
+  - Ogni avviso non si ripete per 7 giorni.
+  - L'inventario non viene mai salvato. La lista delle carte seguite sta in `telegram.json` sul branch `data`, che è **pubblico**.
+- **Preferite** (stella ☆) su offerte, radar, storico e movers: filtro "Solo preferite". Restano salvate nel browser.
+- **Margine su Cardmarket**: media CM 7 gg × (1 − commissione CM) − prezzo Zero × (1 + costi CT Zero). Commissioni modificabili nella pagina offerte (predefinite 5% e 0%). Si può ordinare per margine.
+- **Movers**: le 25 carte con prezzo in salita e stock in calo, a 24 ore e a 7 giorni.
+- **EDHREC e formati**: posizione EDHREC (da Scryfall) come colonna e come segnale "domanda" nel rischio.
+  - Pesi attuali: copertura 25, calo 25, accelerazione 20, gap 10, eventi 10, domanda 10.
+  - Filtro per formato nel radar.
+- **Storico offerte** (`week.json`, stato in `deal_log.json`): offerte degli ultimi 7 giorni con stato (attiva, venduta o ritirata, riprezzata, non più offerta) e durata.
+- **Verifica del radar** (`verify.json`, stato in `risk_log.json.gz`):
+  - ogni giorno annota 300 carte ad alto rischio e 300 a basso rischio;
+  - dopo 7 e 14 giorni confronta i prezzi, così si possono tarare i pesi.
+- **Radar più leggero**: `radar.json` è in formato colonne + righe.
+
 ## Prima raccolta (30/11/2026, 11:33 UTC)
 802 set OK, 0 falliti, 155.243 varianti, 6.981 offerte Zero, 63.003 gruppi nel radar. Raccolta 8,5 minuti, memoria massima 3,6 GB. `radar.json` pesa 16 MB (3,4 MB compresso).
 

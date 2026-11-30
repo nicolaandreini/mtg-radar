@@ -45,10 +45,13 @@ jobs:
           python3 collector/test_logic.py
           python3 collector/test_collect.py
           node site/ref.test.mjs
+          cp site/app.js /tmp/app.mjs && node --check /tmp/app.mjs  # parse the site as an ES module
       - name: Collect
         if: github.event_name != 'push'
         env:
           CARDTRADER_TOKEN: ${{ secrets.CARDTRADER_TOKEN }}
+          TELEGRAM_TOKEN: ${{ secrets.TELEGRAM_TOKEN }}
+          TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
         run: /usr/bin/time -v python3 collector/collect.py --state state --out state/data
       - name: Publish data branch
         if: github.event_name != 'push'

@@ -45,15 +45,22 @@ hist = lambda: collect.load_history(st)
 snap = lambda: [r for r in csv.DictReader(gzip.open(st + "/snapshot.csv.gz", "rt"))]
 meta = lambda: json.load(open(out + "/meta.json"))
 
+
+def load_radar():  # radar.json is columns + rows
+    r = json.load(open(out + "/radar.json"))
+    return [dict(zip(r["cols"], row)) for row in r["rows"]]
+
+
+
 collect.main(args)  # (a) first run
 h = hist()
 assert h["10:n"] == [[h["10:n"][0][0], 100, 100, 10, 0]] and h["20:n"][0][4] == 0 and h["20:n"][0][2] == 250
-r0 = {g["name"]: g for g in json.load(open(out + "/radar.json"))}
+r0 = {g["name"]: g for g in load_radar()}
 assert r0["Bolt"]["set_names"] == ["A"] and r0["Bolt"]["stock_chg7"] is None
 assert json.load(open(st + "/events.json")) == [] and json.load(open(out + "/events.json"))["events"] == []
 names = json.load(gzip.open(st + "/names.json.gz", "rt"))
 assert names["Bolt"]["sets"] == ["aaa"]  # digital printing is not a reprint
-assert json.load(open(out + "/radar.json"))[0]["sets"] in (["aaa"], ["bbb"])
+assert load_radar()[0]["sets"] in (["aaa"], ["bbb"])
 assert len(os.listdir(st + "/history")) == 64 and not os.path.exists(st + "/history.json.gz")
 shard = json.load(open(out + f"/history/{zlib.crc32(b'Bolt') % 512}.json"))  # site shard: radar record + series
 assert shard["Bolt|n|10"]["radar"]["price"] == 100 and len(shard["Bolt|n|10"]["series"]) == 1
@@ -75,7 +82,7 @@ fail["x"], gone["x"] = None, 2  # (d) sold out: stock-0 row, sales = estimate_sa
 collect.main(args)
 row = hist()["20:n"]
 assert len(row) == 1 and row[0][1] is None and row[0][3] == 0 and row[0][4] == 5  # vanished listing counts 0.5, row
-radar = json.load(open(out + "/radar.json"))
+radar = load_radar()
 assert all(r["name"] != "Shock" for r in radar)  # tracked today only: no earlier price to show
 
 for v in hist().values():  # (e) no duplicate dates
@@ -131,8 +138,8 @@ assert [x[0] for x in hist()["10:n"]] == [day(200), day(1), day(0)]
 
 del listed[1]  # cheapest printing sells out
 collect.main(args)
-radar = json.load(open(out + "/radar.json"))
-assert [(r["gid"], r["price"], r["sets"], "stale_price" in r) for r in radar] == [("Bolt|n|10", 110, ["aaa", "bbb"], False)], radar
+radar = load_radar()
+assert [(r["gid"], r["price"], r["sets"], bool(r.get("stale_price"))) for r in radar] == [("Bolt|n|10", 110, ["aaa", "bbb"], False)], radar
 e = json.load(open(out + f"/history/{collect.shard_of('Bolt')}.json"))["Bolt|n|10"]
 assert {"bp": 10, "set": "aaa", "set_name": "A", "price": None, "cm": 100, "stock": 0} in e["members"]
 assert e["series"] == [[day(1), 100, 100, 12, 1], [day(0), 110, 100, 4, 2]], e["series"]  # 200-day row: state only
@@ -140,6 +147,40 @@ assert hist()["10:n"][0][0] == day(200) and hist()["10:n"][-1][3:] == [0, 2]  # 
 
 del listed[2]  # whole group sold out: stays, at its last known price
 collect.main(args)
-r = json.load(open(out + "/radar.json"))
+r = load_radar()
 assert [(x["gid"], x["price"], x["bp"], x.get("stale_price")) for x in r] == [("Bolt|n|10", 100, 10, True)], r
+print("ok")
+
+# ---- Telegram bot: commands and alerts (pure functions, no network) ----
+import notify
+cfg = {"offset": 0, "watch": [], "risk_min": 60, "sent": {}, "inv_day": None}
+known = {"ragavan, nimble pilferer": "Ragavan, Nimble Pilferer"}
+assert "Seguo <b>Ragavan, Nimble Pilferer</b>" in notify.handle("/segui ragavan, nimble pilferer", cfg, known)
+assert cfg["watch"] == ["Ragavan, Nimble Pilferer"]
+notify.handle("/segui Ragavan, Nimble Pilferer", cfg, known)
+assert len(cfg["watch"]) == 1  # no duplicates
+assert "60" in notify.handle("/lista", cfg, known) and notify.handle("/soglia 70", cfg, known) and cfg["risk_min"] == 70
+assert "comandi" in notify.handle("/boh", cfg, known)
+g = {"gid": "Ragavan, Nimble Pilferer|n|5", "name": "Ragavan, Nimble Pilferer", "foil": False, "bp": 5, "price": 5000,
+     "risk": 80, "stock_chg1": -0.3, "price_chg1": 0.2, "price_chg7": 0.25}
+dl = {"product_id": 9, "bp": 5, "name": "Ragavan, Nimble Pilferer", "set_name": "MH2", "foil": False, "price": 4000,
+      "next_price": 6000, "discount": 1 / 3, "saving": 2000, "condition": "Near Mint", "lang": "en", "prof": "en+it", "pc": "nm-sp-mp"}
+al = dict(notify.alerts(cfg, [g], [dl], "2026-12-01", inv=[{"id": 1, "bp": 5, "price": 3000}], bp_gid={5: g["gid"]}))
+assert set(al) == {"deal:9", f"risk:{g['gid']}", f"stock:{g['gid']}:2026-12-01", f"price:{g['gid']}:2026-12-01",
+                   f"inv-up:{g['gid']}", "inv-low:1"}, al
+assert "share_code=nicolaninoandreini" in al["deal:9"]  # referral on every CardTrader link
+cfg["risk_min"] = 90
+assert f"risk:{g['gid']}" not in dict(notify.alerts(cfg, [g], [], "2026-12-01"))
+
+# ---- deal history: active -> sold / repriced / ended ----
+now0 = datetime(2026, 12, 1, 10, tzinfo=timezone.utc)
+log = {}
+mk = lambda pid, price, exp=1: {"product_id": pid, "prof": "en+it", "pc": "nm-sp-mp", "exp": exp, "bp": 1, "name": "X",
+                                "set_name": "S", "sf": None, "foil": False, "price": price, "next_price": 900, "discount": .5,
+                                "saving": 400, "lang": "en", "condition": "Near Mint", "cm": 800, "copies": 10}
+w = collect.update_deal_log(log, [mk(1, 400), mk(2, 400), mk(3, 400), mk(4, 400, exp=2)], {}, {1, 2}, now0)
+assert [x["status"] for x in w] == ["active"] * 4
+w = {x["product_id"]: x for x in collect.update_deal_log(log, [], {2: 450, 3: 400}, {1}, now0 + timedelta(hours=1))}
+assert w[1]["status"] == "sold" and w[2]["status"] == "repriced" and w[3]["status"] == "ended" and w[4]["status"] == "active"
+assert collect.update_deal_log(log, [], {}, {1, 2}, now0 + timedelta(days=8)) == []  # older than 7 days: dropped
 print("ok")
