@@ -164,8 +164,10 @@ assert "comandi" in notify.handle("/boh", cfg, known)
 g = {"gid": "Ragavan, Nimble Pilferer|n|5", "name": "Ragavan, Nimble Pilferer", "foil": False, "bp": 5, "price": 5000,
      "risk": 80, "stock_chg1": -0.3, "price_chg1": 0.2, "price_chg7": 0.25}
 dl = {"product_id": 9, "bp": 5, "name": "Ragavan, Nimble Pilferer", "set_name": "MH2", "foil": False, "price": 4000,
-      "next_price": 6000, "discount": 1 / 3, "saving": 2000, "condition": "Near Mint", "lang": "en", "prof": "en+it", "pc": "nm-sp-mp"}
-al = dict(notify.alerts(cfg, [g], [dl], "2026-12-01", inv=[{"id": 1, "bp": 5, "price": 3000}], bp_gid={5: g["gid"]}))
+      "next_price": 6000, "discount": 1 / 3, "saving": 2000, "condition": "Near Mint", "lang": "en", "prof": "en+it", "pc": "nm-sp-mp",
+      "cm": 4000}
+over = dict(dl, product_id=10, name="Other", cm=3000)  # 4000 > 3000 x 1.05: not a top deal
+al = dict(notify.alerts(cfg, [g], [dl, over], "2026-12-01", inv=[{"id": 1, "bp": 5, "price": 3000}], bp_gid={5: g["gid"]}))
 assert set(al) == {"deal:9", f"risk:{g['gid']}", f"stock:{g['gid']}:2026-12-01", f"price:{g['gid']}:2026-12-01",
                    f"inv-up:{g['gid']}", "inv-low:1"}, al
 assert "share_code=nicolaninoandreini" in al["deal:9"]  # referral on every CardTrader link

@@ -111,7 +111,10 @@ function pager(host, more, items, add) {
 }
 
 // ---------- deals ----------
-const D = { q: "", set: "", foil: "", min: "", max: "", disc: "", lang: "en+it", cond: "nm-sp-mp", fav: "", sort: "discount" };
+const D = { q: "", set: "", foil: "", min: "", max: "", disc: "", lang: "en+it", cond: "nm-sp-mp", fav: "", vscm: "le", sort: "discount" };
+// "in linea con Cardmarket": prezzo Zero al massimo il 5% sopra la media CM a 7 giorni
+const CM_TOL = 1.05;
+const cmOk = (d) => d.cm != null && d.price <= d.cm * CM_TOL;
 const CONDS = [["nm-sp-mp", "NM + SP + MP"], ["nm-sp", "NM + SP"], ["nm", "Solo NM / Mint"], ["all", "Tutte le condizioni"]];
 const LANG = { all: "Tutte le lingue", "en+it": "Inglese + italiano", en: "Solo inglese", it: "Solo italiano", fr: "Solo francese", de: "Solo tedesco", es: "Solo spagnolo", pt: "Solo portoghese", jp: "Solo giapponese", ko: "Solo coreano", ru: "Solo russo", "zh-CN": "Solo cinese (sempl.)", "zh-TW": "Solo cinese (trad.)" };
 const langLabel = (k) => LANG[k] || "Solo " + k.toUpperCase();
@@ -144,8 +147,8 @@ function dealCard(d) {
       h("a", { class: "btn", href: ctUrl(d.bp), target: "_blank", rel: "noopener" }, "Compra →")));
 }
 
-// "migliori": euro risparmiati pesati per lo sconto (premia sconti forti su carte che valgono)
-const score = (d) => d.saving * d.discount;
+// "migliori": sconto più alto sulla seconda offerta, tra quelle sotto o in linea con Cardmarket
+const best10 = (items) => items.filter(cmOk).sort((a, b) => b.discount - a.discount || b.saving - a.saving).slice(0, 10);
 
 function dealRow(d) {
   const below = d.cm && d.price < 0.8 * d.cm;
@@ -178,8 +181,8 @@ async function dealsPage() {
     const q = D.q.trim().toLowerCase();
     const items = all.filter((d) =>
       (d.prof || "all") === D.lang && (d.pc || "all") === D.cond && (!q || d.name.toLowerCase().includes(q)) && (!D.set || d.set === D.set) && foilOk(D, d.foil) &&
-      priceOk(D, d.price) && (D.disc === "" || d.discount * 100 >= D.disc) && favOk(D, d.name));
-    const top = [...items].sort((a, b) => score(b) - score(a)).slice(0, 10);
+      priceOk(D, d.price) && (D.disc === "" || d.discount * 100 >= D.disc) && favOk(D, d.name) && (D.vscm !== "le" || cmOk(d)));
+    const top = best10(items);
     const inTop = new Set(top);
     const rest = items.filter((d) => !inTop.has(d)).sort(SORTS[D.sort]);
     count.textContent = `${num(items.length)} offerte`;
@@ -193,6 +196,7 @@ async function dealsPage() {
   const extra = [
     field("Lingua", sel(D, "lang", profs.map((k) => [k, langLabel(k)]), update)),
     field("Condizioni", sel(D, "cond", CONDS, update)),
+    field("Rispetto a Cardmarket", sel(D, "vscm", [["le", "Sotto o in linea (≤ +5%)"], ["", "Tutte"]], update)),
     field("Sconto ≥ %", inp(D, "disc", { type: "number", min: 0, max: 100, placeholder: "0" }, update)),
     favField(D, update),
     field("Ordina elenco per", sel(D, "sort", [["discount", "Sconto"], ["saving", "Risparmio €"], ["margin", "Margine su CM"], ["price", "Prezzo"]], update)),
@@ -206,7 +210,7 @@ async function dealsPage() {
     h("p", { class: "sub" }, "Offerte Zero molto più economiche della successiva offerta Zero nelle lingue e condizioni scelte, con almeno 10 copie Zero disponibili. Aggiornate ogni ora."),
     filterBar(D, update, sets, extra), count,
     h("h2", {}, "Le 10 migliori offerte"),
-    h("p", { class: "muted small" }, "Ordinate per euro risparmiati × sconto."),
+    h("p", { class: "muted small" }, "Lo sconto più alto sulla seconda offerta Zero, solo tra le offerte sotto o in linea con la media Cardmarket a 7 giorni (al massimo +5%)."),
     best,
     h("h2", {}, "Tutte le altre offerte"),
     h("div", { class: "tablewrap" }, h("table", { class: "deals" },

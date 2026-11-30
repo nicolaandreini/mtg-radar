@@ -49,7 +49,10 @@ Un push su `main` non raccoglie dati: ripubblica solo il sito con i dati esisten
   - Badge "⚠ condizione peggiore" se la più economica è MP o peggio ed è in condizione peggiore della seconda.
   - Badge "sotto Cardmarket" se prezzo < 80% della media CM a 7 giorni.
 - **Cardmarket**: media a 7 giorni (`avg7` / `avg7-foil`) dal listino pubblico di Cardmarket (`collector/cardmarket.py`), collegata tramite `card_market_ids` di CardTrader. Se manca, si usa il trend di Scryfall.
-- **Pagina offerte**: in cima le 10 migliori (euro risparmiati × sconto, con i filtri scelti), sotto l'elenco compatto a righe di tutte le altre.
+- **Pagina offerte**: in cima le 10 migliori, sotto l'elenco compatto a righe di tutte le altre.
+  - Le 10 migliori sono quelle con lo sconto più alto sulla seconda offerta Zero, tra quelle con prezzo ≤ media Cardmarket 7 gg + 5% (`CM_TOL` in `app.js` e in `notify.py`).
+  - Il filtro "Rispetto a Cardmarket" (predefinito "sotto o in linea") vale anche per l'elenco.
+  - Il bot usa la stessa regola per la sua top 10.
 - **Radar**: colonne "Prezzo 7 gg" e "Stock 7 gg" (variazione % tra il valore più vecchio e il più recente degli ultimi 7 giorni). Le espansioni sono mostrate con il nome per intero.
 - **Vendite stimate**: cali di quantità + 0,5 × quantità delle offerte sparite. Se nello stesso giorno ci sono due giri, le vendite si sommano.
 - **Gruppi (ristampe accorpate)**: stesso nome e stesso foil, prezzi consecutivi entro il rapporto `GROUP_RATIO = 1.25`.

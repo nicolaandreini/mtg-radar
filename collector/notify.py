@@ -1,7 +1,7 @@
 """Telegram bot, run once per collect: answers commands and sends alerts. Silent if the secrets are missing.
 
 Commands: /segui <carta>, /smetti <carta>, /lista, /soglia <0-100>, /aiuto.
-Alerts: new top-10 deals (English + Italian, NM+SP+MP), followed cards (risk over the threshold, stock -20% or
+Alerts: new top-10 deals (English + Italian, NM+SP+MP, biggest discount among those <= Cardmarket +5%), followed cards (risk over the threshold, stock -20% or
 price +15% in a day, deals), and once a day your own CardTrader listings (price rising, or yours under the Zero minimum).
 Only dedupe keys and the watch list are stored (state/telegram.json); the inventory is never written to disk.
 """
@@ -19,6 +19,7 @@ import logic
 API = "https://api.telegram.org/bot{}/{}"
 DEFAULT_PROFILE = ("en+it", "nm-sp-mp")  # same defaults as the site
 KEEP_DAYS = 7  # a key is not re-sent for 7 days
+CM_TOL = 1.05  # "in line with Cardmarket": at most 5% above the avg7 (same as the site)
 HELP = ("<b>MTG Radar</b>: comandi\n"
         "/segui &lt;carta&gt; — avvisi su una carta (rischio, stock, prezzo, offerte)\n"
         "/smetti &lt;carta&gt; — smetti di seguirla\n"
@@ -88,7 +89,9 @@ def alerts(cfg, radar, deals, today, inv=None, bp_gid=None):
     """-> [(dedupe key, html line)] for this run. inv: your CardTrader products, only once a day."""
     out = []
     mine = [d for d in deals if (d.get("prof"), d.get("pc")) == DEFAULT_PROFILE]
-    for d in sorted(mine, key=lambda d: -d["saving"] * d["discount"])[:10]:
+    # best = biggest discount on the next Zero offer, among those at or below Cardmarket avg7 (+5%), like the site
+    good = [d for d in mine if d.get("cm") and d["price"] <= d["cm"] * CM_TOL]
+    for d in sorted(good, key=lambda d: (-d["discount"], -d["saving"]))[:10]:
         out.append((f"deal:{d['product_id']}", _deal_line(d)))
     watch = {w.lower() for w in cfg["watch"]}
     for d in mine:
