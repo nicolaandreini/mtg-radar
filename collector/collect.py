@@ -5,6 +5,7 @@ import gzip
 import json
 import os
 import sys
+import zlib
 from collections import defaultdict
 from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime, timedelta, timezone
@@ -16,6 +17,9 @@ import scryfall
 MIN_CENTS = 30
 HIST_DAYS = 365
 EVENT_DAYS = 90
+SITE_DAYS = 120  # per-group series kept in the site shards
+STATE_SHARDS = 64
+SITE_SHARDS = 512
 
 
 def _write(path, text, gz=False):
@@ -110,8 +114,29 @@ def _write_snapshot(path, rows):
 
 
 def shard_of(name):
-    c = name[:1].lower()
-    return c if "a" <= c <= "z" else "_"
+    """Site history shard of a card name; site/shard.js computes the same from the gid."""
+    return str(zlib.crc32(name.encode()) % SITE_SHARDS)
+
+
+def load_history(state):
+    """state/history/NN.json.gz, plus the legacy single state/history.json.gz (shards win)."""
+    h = _load(os.path.join(state, "history.json.gz"), {})
+    hd = os.path.join(state, "history")
+    for f in sorted(os.listdir(hd)) if os.path.isdir(hd) else []:
+        if f.endswith(".json.gz"):
+            h.update(_load(os.path.join(hd, f), {}))
+    return h
+
+
+def save_history(state, history):
+    parts = [{} for _ in range(STATE_SHARDS)]
+    for vk, rows in history.items():
+        parts[zlib.crc32(vk.encode()) % STATE_SHARDS][vk] = rows
+    for i, p in enumerate(parts):  # all of them, so a now-empty shard is overwritten too
+        _write(os.path.join(state, "history", f"{i:02d}.json.gz"), _dump(p), gz=True)
+    legacy = os.path.join(state, "history.json.gz")
+    if os.path.exists(legacy):  # migrated
+        os.remove(legacy)
 
 
 def main(argv=None):
@@ -127,7 +152,7 @@ def main(argv=None):
 
     idx, curr_names = scryfall_index(a.bulk)
     prev_names = _load(st("names.json.gz"), {})
-    history = _load(st("history.json.gz"), {})
+    history = load_history(a.state)
     prev_snap = _read_snapshot(st("snapshot.csv.gz"))
     # snapshot (actions cache) and history (data branch) are saved separately: if their run ids differ,
     # the snapshot is from another run, so sales against it would be double-counted or lost
@@ -181,6 +206,7 @@ def main(argv=None):
     # history: replace today's row (sales accumulate over same-day runs), keep 365 days,
     # record only price >= 30 or already tracked
     cutoff = (now - timedelta(days=HIST_DAYS)).strftime("%Y-%m-%d")
+    site_cut = (now - timedelta(days=SITE_DAYS)).strftime("%Y-%m-%d")
 
     def add_row(vk, price, cm, stock, sales):
         old = history.get(vk, [])
@@ -195,7 +221,7 @@ def main(argv=None):
         if vk in history and vk not in cur_by and prev_exp[vk] in ok_ids:
             add_row(vk, None, history[vk][-1][2], 0, logic.estimate_sales(pids, {}))
     history = {k: v for k, v in ((k, [x for x in v if x[0] >= cutoff]) for k, v in history.items()) if v}
-    _write(st("history.json.gz"), _dump(history), gz=True)
+    save_history(a.state, history)
     _write(st("run.id"), run_id)
 
     # events
@@ -226,15 +252,16 @@ def main(argv=None):
         sales7 = sum(x[4] for x in last7)
         stock = sum(v["stock"] for v in g)
         gid = f"{cheap['name']}|{'f' if cheap['foil'] else 'n'}|{min(v['bp'] for v in g)}"
-        shard = shard_of(cheap["name"])
-        radar.append({"gid": gid, "name": cheap["name"], "foil": cheap["foil"], "sets": list(dict.fromkeys(v["set"] for v in g)),
-                      "bp": cheap["bp"], "sf": cheap["sf"], "price": cheap["price"], "cm": cheap["cm"],
-                      "stock": stock, "stock_zero": sum(v["stock_zero"] for v in g),
-                      "sales7": sales7,
-                      "cover": round(stock / (sales7 / len(last7)), 1) if sales7 else None,
-                      "risk": logic.risk_score(series, ev_by_name.get(cheap["name"], []), today),
-                      "spark": [x[3] for x in series[-14:]], "shard": shard})
-        shards[shard][gid] = {"series": series, "members": [
+        rec = {"gid": gid, "name": cheap["name"], "foil": cheap["foil"], "sets": list(dict.fromkeys(v["set"] for v in g)),
+               "bp": cheap["bp"], "sf": cheap["sf"], "price": cheap["price"], "cm": cheap["cm"],
+               "stock": stock, "stock_zero": sum(v["stock_zero"] for v in g),
+               "sales7": sales7,
+               "cover": round(stock / (sales7 / len(last7)), 1) if sales7 else None,
+               "risk": logic.risk_score(series, ev_by_name.get(cheap["name"], []), today),
+               "spark": [x[3] for x in series[-14:]]}
+        radar.append(rec)
+        # the card page reads only its shard: radar record + recent series + members
+        shards[shard_of(cheap["name"])][gid] = {"radar": rec, "series": [x for x in series if x[0] >= site_cut], "members": [
             {"bp": v["bp"], "set": v["set"], "price": v["price"], "cm": v["cm"], "stock": v["stock"]} for v in g]}
 
     deals = sorted(({"bp": r["bp"], "name": r["name"], "set": r["set"], "set_name": r["set_name"],

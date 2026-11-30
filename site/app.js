@@ -1,4 +1,5 @@
 import { withRef } from "./ref.js";
+import { shardOf } from "./shard.js";
 
 const app = document.getElementById("app");
 const PAGE = 60;
@@ -235,15 +236,15 @@ function chartCfg(type, labels, datasets, { money = false, legend = false } = {}
 const line = (label, data, color) => ({ label, data, borderColor: color, backgroundColor: color, borderWidth: 2, pointRadius: data.length < 4 ? 4 : 0, pointHoverRadius: 6, pointHitRadius: 14, tension: 0.15, spanGaps: false });
 
 async function cardPage(gid) {
-  const radar = await load("radar.json");
-  const g = radar.find((x) => x.gid === gid);
-  if (!g) return h("p", { class: "msg" }, "Carta non trovata nel radar. Potrebbe essere uscita dal catalogo: ", h("a", { href: "#radar" }, "torna al radar"), ".");
+  // only the card's shard (radar record + history), never the whole radar.json
+  const hist = (await load(`history/${shardOf(gid)}.json`))[gid];
+  if (!hist) return h("p", { class: "msg" }, "Carta non trovata nel radar. Potrebbe essere uscita dal catalogo: ", h("a", { href: "#radar" }, "torna al radar"), ".");
+  const g = hist.radar;
 
-  let hist = null, histErr = false, events = [];
-  try { hist = (await load(`history/${g.shard}.json`))[gid]; } catch { histErr = true; }
+  let events = [];
   try { events = (await load("events.json")).events.filter((e) => e.name === g.name); } catch { /* sezione eventi opzionale */ }
 
-  const rows = hist ? hist.series : [];
+  const rows = hist.series;
   const labels = rows.map((r) => fdate(r[0]).slice(0, 5));
   const r = g.risk;
   const stat = (l, v) => h("div", { class: "stat" }, h("span", {}, l), h("b", {}, v));
@@ -263,7 +264,7 @@ async function cardPage(gid) {
         h("a", { class: "btn", href: ctUrl(g.bp), target: "_blank", rel: "noopener" }, "Vedi su CardTrader →"))));
 
   page.append(h("h2", {}, "Storico"));
-  if (histErr || !hist) page.append(h("p", { class: "msg err" }, "Storico non disponibile per questa carta."));
+  if (!rows.length) page.append(h("p", { class: "msg err" }, "Storico non disponibile per questa carta."));
   else {
     const price = rows.map((x) => (x[1] == null ? null : x[1] / 100));
     const cm = rows.map((x) => (x[2] == null ? null : x[2] / 100));
@@ -281,7 +282,7 @@ async function cardPage(gid) {
           h("td", { class: "num" }, eur(x[1])), h("td", { class: "num" }, eur(x[2])), h("td", { class: "num" }, num(x[3])), h("td", { class: "num" }, num(x[4], 1)))))))));
   }
 
-  if (hist && hist.members.length) {
+  if (hist.members.length) {
     page.append(h("h2", {}, "Versioni nel gruppo"),
       h("div", { class: "tablewrap" }, h("table", {},
         h("thead", {}, h("tr", {}, ["Edizione", "Prezzo Zero", "Trend CM", "Stock", ""].map((t, i) => h("th", { class: i && i < 4 ? "num" : "" }, t)))),

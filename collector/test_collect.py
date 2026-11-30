@@ -6,6 +6,7 @@ import os
 import shutil
 import sys
 import tempfile
+import zlib
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import collect
@@ -37,7 +38,7 @@ def prods(e):
 
 ct.products = prods
 args = ["--state", st, "--out", out, "--bulk", bulk]
-hist = lambda: json.load(gzip.open(st + "/history.json.gz", "rt"))
+hist = lambda: collect.load_history(st)
 snap = lambda: [r for r in csv.DictReader(gzip.open(st + "/snapshot.csv.gz", "rt"))]
 meta = lambda: json.load(open(out + "/meta.json"))
 
@@ -48,6 +49,9 @@ assert json.load(open(st + "/events.json")) == [] and json.load(open(out + "/eve
 names = json.load(gzip.open(st + "/names.json.gz", "rt"))
 assert names["Bolt"]["sets"] == ["aaa"]  # digital printing is not a reprint
 assert json.load(open(out + "/radar.json"))[0]["sets"] in (["aaa"], ["bbb"])
+assert len(os.listdir(st + "/history")) == 64 and not os.path.exists(st + "/history.json.gz")
+shard = json.load(open(out + f"/history/{zlib.crc32(b'Bolt') % 512}.json"))  # site shard: radar record + series
+assert shard["Bolt|n|10"]["radar"]["price"] == 100 and len(shard["Bolt|n|10"]["series"]) == 1
 
 qty[1] = 6  # (b) same day, 4 sold; then 3 more sold: sales accumulate
 collect.main(args)
