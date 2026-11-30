@@ -1,0 +1,93 @@
+# MTG Radar — report di lavoro (30/11/2026)
+
+Documento per riprendere il progetto e fare modifiche. Il progetto completo è in `docs/design.md`; il piano di implementazione in `docs/superpowers/plans/2026-11-30-mtg-radar.md`.
+
+## Dove sta tutto
+| Cosa | Dove |
+|---|---|
+| Sito | https://nicolaandreini.github.io/mtg-radar/ |
+| Repo (pubblico) | https://github.com/nicolaandreini/mtg-radar |
+| Cartella locale | `/home/nicola/SITO_MAGIC` |
+| Token CardTrader | secret GitHub `CARDTRADER_TOKEN` (mai nel codice). In locale sta nella riga 62 di `readmi.txt`, escluso da git |
+| Dati e storico | branch `data` del repo (riscritto con un solo commit a ogni giro) |
+| Snapshot delle offerte di ieri | cache di GitHub Actions (`snap-*`) |
+| Esecuzioni | tab *Actions* del repo, workflow `collect` |
+
+## Come funziona
+1. **GitHub Actions** (`.github/workflows/collect.yml`) gira alle 05:00 e alle 17:00 UTC, oppure a mano: *Actions → collect → Run workflow*, o da terminale `gh workflow run collect.yml`.
+2. Ripristina lo stato dal branch `data` e lo snapshot dalla cache, poi lancia i test offline.
+3. `collector/collect.py` scarica le offerte di tutti gli 802 set Magic da CardTrader (in circa 9 minuti) e il file giornaliero di Scryfall (prezzi Cardmarket, legalità, stampe). Calcola offerte, storico, gruppi, rischio ed eventi.
+4. Pubblica lo stato sul branch `data` e salva lo snapshot in cache.
+5. Pubblica `site/` più i JSON su GitHub Pages.
+
+Un push su `main` non raccoglie dati: ripubblica solo il sito con i dati esistenti. Quindi le modifiche grafiche sono online in circa 1 minuto.
+
+**Nota:** CardTrader aggiorna i dati del marketplace circa una volta al giorno. Lanciare la raccolta più spesso non dà dati più freschi.
+
+## File
+| File | Cosa fa |
+|---|---|
+| `collector/logic.py` | Funzioni pure: `ref_price`, `deal_threshold`, `find_deal`, `estimate_sales`, `group_variants`, `group_series`, `risk_score`, `diff_events`. **Qui stanno le soglie da tarare.** |
+| `collector/ct.py` | Client API CardTrader (limite 8 richieste/s, ritentativi) |
+| `collector/scryfall.py` | Download del file Scryfall e dei set in uscita |
+| `collector/collect.py` | Orchestrazione: legge lo stato, raccoglie, scrive JSON e stato |
+| `collector/test_logic.py`, `test_collect.py` | Test offline (`python3 collector/test_logic.py` deve stampare `ok`) |
+| `site/index.html`, `app.js`, `style.css` | Il sito: HTML/CSS/JS senza build, grafici con Chart.js da CDN |
+| `site/ref.js` | `withRef(url)`: aggiunge `share_code=nicolaninoandreini` (`?` o `&`). Tutti i link CardTrader passano da qui |
+| `site/shard.js` | Calcola in quale file di storico sta una carta |
+
+## Regole implementate (valori attuali)
+- **Variante** = carta × foil. **Prezzo di riferimento** = minimo Zero NM/Mint, inglese, non graded/signed/altered.
+- **Offerta Zero**: si confronta la più economica con la seconda più economica Zero (stessa lingua, altrimenti qualsiasi lingua; condizione libera).
+  - È un'offerta se risparmi ≥ 2 € e lo sconto è ≥ 37% a 2 €, che scende in modo logaritmico fino al 15% a 50 €.
+  - Le offerte sotto 0,50 € sono escluse.
+  - Badge "⚠ condizione peggiore" se la più economica è MP o peggio ed è in condizione peggiore della seconda.
+  - Badge "sotto Cardmarket" se prezzo < 80% del trend CM.
+- **Vendite stimate**: cali di quantità + 0,5 × quantità delle offerte sparite. Se nello stesso giorno ci sono due giri, le vendite si sommano.
+- **Gruppi (ristampe accorpate)**: stesso nome e stesso foil, prezzi consecutivi entro il rapporto `GROUP_RATIO = 1.25`.
+- **Radar**: solo gruppi con prezzo ≥ 0,30 €. Il rischio parte dopo 3 giorni di dati.
+- **Rischio spike (0–100)**, pesi in `WEIGHTS` dentro `logic.py`:
+  - copertura (stock ÷ vendite medie) 30
+  - calo stock in 7 giorni 25
+  - accelerazione vendite (media 7 giorni vs 30) 20
+  - gap con Cardmarket 15
+  - eventi 10: unban/legale +, ristampa −
+- **Eventi**: da Scryfall, confrontando oggi con ieri.
+  - Ban, unban e nuova legalità nei formati standard, pioneer, modern, legacy, vintage, pauper, commander, premodern.
+  - Nuove stampe cartacee di carte già esistenti; quelle digitali sono ignorate.
+  - Set in uscita.
+- **Storico**: nello stato si tengono 365 giorni; nel sito si mostrano gli ultimi 120 giorni (limite di 1 GB di GitHub Pages).
+
+## Prima raccolta (30/11/2026, 11:33 UTC)
+802 set OK, 0 falliti, 155.243 varianti, 6.981 offerte Zero, 63.003 gruppi nel radar. Raccolta 8,5 minuti, memoria massima 3,6 GB. `radar.json` pesa 16 MB (3,4 MB compresso).
+
+## Correzioni della revisione finale (in chiusura al momento della stesura)
+- **Ripristino del branch `data`**: se GitHub non risponde il giro si ferma, invece di ripartire da zero e cancellare lo storico.
+- **Set falliti**: se fallisce più del 5% dei set (minimo 10) il giro si ferma. Nel footer appare un avviso se qualche set non è stato aggiornato.
+- **Storico diviso in più file** (64 file di stato, 512 file del sito) per restare sotto i limiti di GitHub.
+- **Controllo di coerenza tra snapshot e storico**: se non combaciano, le vendite di quel giro valgono 0 invece di essere contate due volte.
+- **Carte esaurite**: restano nel radar con "esaurito / prezzo ultimo noto" e il loro storico non sparisce.
+- Ritentativi sugli errori 5xx di CardTrader, immagini da `cards.scryfall.io`, e la scheda carta non scarica più tutto il radar.
+
+## Limiti noti e idee rimandate
+- La scheda carta usa un ID che contiene il blueprint più basso del gruppo. Se il gruppo cambia composizione, un link salvato può non trovare più la carta.
+- Le offerte delle ultime 24 ore dipendono dalla cache giornaliera di CardTrader.
+- Ristampe "rumorose": The List, Secret Lair e promo contano come ristampe.
+- Il coefficiente 0,5 per le offerte sparite e i pesi del rischio sono euristici: da ricalibrare dopo 1–2 mesi di dati.
+- GitHub disattiva i workflow pianificati dei repo pubblici dopo 60 giorni senza attività sul repo. Se il footer segnala dati vecchi, riattivalo dalla tab *Actions*.
+- Rifiniture del sito ancora da fare: ordinamento delle colonne da tastiera, favicon, asse date `gg/mm` ambiguo oltre i 30 giorni.
+- Idee non ancora fatte: watchlist, avvisi Telegram/email, storico Cardmarket dei 90 giorni precedenti (MTGJSON).
+
+## Come fare modifiche
+- **Tarare soglie o pesi**: modifica le costanti in `collector/logic.py`, poi lancia `python3 collector/test_logic.py`. Fai commit e push: i nuovi valori si applicano dal giro successivo.
+- **Grafica**: modifica `site/style.css` o `site/app.js`, poi fai push su `main`. È online in circa 1 minuto.
+- **Provare in locale con pochi set**:
+  ```bash
+  cd ~/SITO_MAGIC
+  CARDTRADER_TOKEN=$(sed -n 62p readmi.txt) python3 collector/collect.py --state /tmp/st --out /tmp/st/data --limit 3
+  mkdir -p site/data && cp -r /tmp/st/data/* site/data/ && python3 -m http.server -d site 8000   # http://localhost:8000
+  rm -rf site/data
+  ```
+- **Cambiare il token**: `gh secret set CARDTRADER_TOKEN -R nicolaandreini/mtg-radar`, poi incolla il token.
+- **Lanciare una raccolta subito**: `gh workflow run collect.yml`.
+- **Vedere se un giro è fallito**: `gh run list -w collect`, poi `gh run view <id> --log-failed`.

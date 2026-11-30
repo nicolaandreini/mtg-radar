@@ -101,7 +101,8 @@ L'indicatore parte dopo **3 giorni** di storico (deciso da Nicola): le medie "7 
 - `meta.json` — data dell'ultimo aggiornamento, conteggi
 - `deals.json` — offerte Zero correnti
 - `radar.json` — un record per gruppo: nome, set, foil, prezzo, trend CM, stock, vendite 7 gg, copertura, rischio, `scryfall_id`, `blueprint_id`, `history_shard`
-- `history/<shard>.json` — serie giornaliere per gruppo (prezzo Zero, CM, stock, vendite); shard per iniziale del nome, così il browser scarica solo quello che serve
+- `history/<shard>.json` — per gruppo: record radar, serie giornaliere (ultimi 120 giorni) e membri; `shard = crc32(nome) % 512`, così il browser scarica solo quello che serve
+- Stato (branch `data`): `history/NN.json.gz` (64 file, `crc32(variant_key) % 64`, 365 giorni), `names.json.gz`, `events.json`, `run.id`; snapshot + `snapshot.id` nella cache di Actions (aggiornamento post-revisione finale, vedi `docs/REPORT.md`)
 - `events.json` — ultimi 90 giorni di eventi
 
 ## Sito (`site/`)
