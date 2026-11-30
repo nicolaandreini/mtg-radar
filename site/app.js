@@ -25,7 +25,7 @@ const num = (n, d = 0) => (n == null ? "–" : n.toLocaleString("it-IT", { maxim
 const fdate = (s) => s.split("-").reverse().join("/");
 const debounce = (fn, ms = 200) => { let t; return (...a) => { clearTimeout(t); t = setTimeout(() => fn(...a), ms); }; };
 const ctUrl = (bp) => withRef("https://www.cardtrader.com/en/cards/" + bp);
-const imgUrl = (sf, v = "small") => `https://api.scryfall.com/cards/${sf}?format=image&version=${v}`;
+const imgUrl = (sf, v = "small") => `https://cards.scryfall.io/${v}/front/${sf[0]}/${sf[1]}/${sf}.jpg`; // CDN, not rate-limited like api.scryfall.com
 const img = (sf, name, v) => h("img", { src: sf ? imgUrl(sf, v) : null, alt: name, loading: "lazy", decoding: "async", width: 488, height: 680 });
 const cap = (s) => s.charAt(0).toUpperCase() + s.slice(1);
 
