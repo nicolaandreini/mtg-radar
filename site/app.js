@@ -81,7 +81,7 @@ function pager(host, more, items, add) {
 }
 
 // ---------- deals ----------
-const D = { q: "", set: "", foil: "", min: "", max: "", disc: "", lang: "all", sort: "discount" };
+const D = { q: "", set: "", foil: "", min: "", max: "", disc: "", lang: "en+it", sort: "discount" };
 const LANG = { all: "Tutte le lingue", "en+it": "Inglese + italiano", en: "Solo inglese", it: "Solo italiano", fr: "Solo francese", de: "Solo tedesco", es: "Solo spagnolo", pt: "Solo portoghese", jp: "Solo giapponese", ko: "Solo coreano", ru: "Solo russo", "zh-CN": "Solo cinese (sempl.)", "zh-TW": "Solo cinese (trad.)" };
 const langLabel = (k) => LANG[k] || "Solo " + k.toUpperCase();
 // signed % change; for stock a fall is the spike signal, for price a rise
@@ -128,6 +128,7 @@ async function dealsPage() {
     if (!items.length) { grid.replaceChildren(h("p", { class: "msg" }, "Nessuna offerta con questi filtri.")); more.hidden = true; }
   };
   const profs = [...new Set(all.map((d) => d.prof || "all"))].sort((a, b) => (a === "all" ? -1 : b === "all" ? 1 : a === "en+it" ? -1 : b === "en+it" ? 1 : langLabel(a).localeCompare(langLabel(b))));
+  if (!profs.includes(D.lang)) D.lang = profs[0]; // dati senza filtri di lingua: "Tutte"
   const extra = [
     field("Lingua", sel(D, "lang", profs.map((k) => [k, langLabel(k)]), update)),
     field("Sconto ≥ %", inp(D, "disc", { type: "number", min: 0, max: 100, placeholder: "0" }, update)),
