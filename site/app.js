@@ -1,0 +1,384 @@
+import { withRef } from "./ref.js";
+
+const app = document.getElementById("app");
+const PAGE = 60;
+const STALE_H = 36;
+const COND = { Mint: "M", "Near Mint": "NM", "Slightly Played": "SP", "Moderately Played": "MP", "Heavily Played": "HP", Poor: "PO" };
+const EV_LABEL = { ban: "Ban", unban: "Unban", legal: "Ora legale", reprint: "Ristampa" };
+const cache = {};
+
+// ---------- utils ----------
+function h(tag, attrs, ...kids) {
+  const e = document.createElement(tag);
+  for (const [k, v] of Object.entries(attrs || {})) {
+    if (v == null || v === false) continue;
+    if (k === "class") e.className = v;
+    else if (k.startsWith("on")) e.addEventListener(k.slice(2), v);
+    else e.setAttribute(k, v === true ? "" : v);
+  }
+  for (const k of kids.flat()) if (k != null && k !== false) e.append(k.nodeType ? k : document.createTextNode(k));
+  return e;
+}
+const eur = (c) => (c == null ? "–" : (c / 100).toLocaleString("it-IT", { style: "currency", currency: "EUR" }));
+const num = (n, d = 0) => (n == null ? "–" : n.toLocaleString("it-IT", { maximumFractionDigits: d }));
+const fdate = (s) => s.split("-").reverse().join("/");
+const debounce = (fn, ms = 200) => { let t; return (...a) => { clearTimeout(t); t = setTimeout(() => fn(...a), ms); }; };
+const ctUrl = (bp) => withRef("https://www.cardtrader.com/en/cards/" + bp);
+const imgUrl = (sf, v = "small") => `https://api.scryfall.com/cards/${sf}?format=image&version=${v}`;
+const img = (sf, name, v) => h("img", { src: sf ? imgUrl(sf, v) : null, alt: name, loading: "lazy", decoding: "async", width: 488, height: 680 });
+const cap = (s) => s.charAt(0).toUpperCase() + s.slice(1);
+
+async function load(path) {
+  if (cache[path]) return cache[path];
+  let r;
+  try { r = await fetch(`./data/${path}`, { cache: "no-cache" }); } catch { r = null; }
+  if (!r || !r.ok) throw new Error(path);
+  return (cache[path] = await r.json());
+}
+const errBox = (file) => h("p", { class: "msg err" }, `Non riesco a caricare i dati (${file}). Il collector potrebbe non aver ancora pubblicato i file: riprova tra qualche minuto.`);
+
+// ---------- filter bar & paging ----------
+function sel(state, key, opts, onChange) {
+  return h("select", { onchange: (e) => { state[key] = e.target.value; onChange(); } },
+    opts.map(([v, l]) => h("option", { value: v, selected: state[key] === v }, l)));
+}
+function inp(state, key, attrs, onChange) {
+  const d = debounce(onChange);
+  return h("input", { ...attrs, value: state[key], oninput: (e) => { state[key] = e.target.value; d(); } });
+}
+const field = (label, ...c) => h("label", {}, label, ...c);
+
+function filterBar(state, onChange, setOpts, extra) {
+  return h("div", { class: "filters" },
+    field("Nome", inp(state, "q", { type: "search", placeholder: "Cerca carta…" }, onChange)),
+    field("Edizione", sel(state, "set", [["", "Tutte"], ...setOpts], onChange)),
+    field("Foil", sel(state, "foil", [["", "Tutte"], ["1", "Solo foil"], ["0", "Non foil"]], onChange)),
+    field("Prezzo €", h("span", { class: "pair" },
+      inp(state, "min", { type: "number", min: 0, step: "any", placeholder: "min" }, onChange), "–",
+      inp(state, "max", { type: "number", min: 0, step: "any", placeholder: "max" }, onChange))),
+    extra);
+}
+function priceOk(state, cents) {
+  if (state.min !== "" && cents < state.min * 100) return false;
+  if (state.max !== "" && cents > state.max * 100) return false;
+  return true;
+}
+function foilOk(state, foil) { return state.foil === "" || (state.foil === "1") === !!foil; }
+
+// shows `items` PAGE at a time into `host` via add(slice)
+function pager(host, more, items, add) {
+  host.replaceChildren();
+  let n = 0;
+  const next = () => {
+    add(items.slice(n, n + PAGE));
+    n += PAGE;
+    more.hidden = n >= items.length;
+    more.textContent = `Carica altri (${num(items.length - n)})`;
+  };
+  more.onclick = next;
+  next();
+}
+
+// ---------- deals ----------
+const D = { q: "", set: "", foil: "", min: "", max: "", disc: "", sort: "discount" };
+const SORTS = { discount: (a, b) => b.discount - a.discount, saving: (a, b) => b.saving - a.saving, price: (a, b) => a.price - b.price };
+
+function dealCard(d) {
+  const below = d.cm && d.price < 0.8 * d.cm;
+  const c = (x) => COND[x] || x;
+  return h("article", { class: "card" },
+    h("div", { class: "art" }, img(d.sf, d.name), h("span", { class: "off" }, "−" + Math.round(d.discount * 100) + "%")),
+    h("div", { class: "body" },
+      h("div", {}, h("div", { class: "name" }, d.name), h("div", { class: "set" }, d.set_name)),
+      h("div", { class: "price" }, eur(d.price)),
+      h("div", { class: "badges" },
+        d.foil && h("span", { class: "badge foil" }, "Foil"),
+        below && h("span", { class: "badge cm" }, "sotto Cardmarket"),
+        d.cond_warning && h("span", { class: "badge warn", title: "L'offerta più economica è in condizione peggiore della seconda" }, "⚠ condizione peggiore")),
+      h("div", { class: "kv" },
+        "Risparmi", h("b", {}, eur(d.saving)),
+        "2° prezzo", h("b", {}, eur(d.next_price)),
+        "Condizione", h("b", { title: `${d.condition} (2ª offerta: ${d.next_condition})` }, `${c(d.condition)} · 2ª ${c(d.next_condition)}`),
+        "Lingua", h("b", {}, (d.lang || "").toUpperCase()),
+        "Trend CM", h("b", {}, eur(d.cm))),
+      h("a", { class: "btn", href: ctUrl(d.bp), target: "_blank", rel: "noopener" }, "Compra →")));
+}
+
+async function dealsPage() {
+  const all = await load("deals.json");
+  const sets = [...new Map(all.map((d) => [d.set, d.set_name])).entries()]
+    .sort((a, b) => a[1].localeCompare(b[1])).map(([c, n]) => [c, n]);
+  const grid = h("div", { class: "grid" });
+  const more = h("button", { class: "btn ghost", type: "button" });
+  const count = h("p", { class: "count" });
+  const update = () => {
+    const q = D.q.trim().toLowerCase();
+    const items = all.filter((d) =>
+      (!q || d.name.toLowerCase().includes(q)) && (!D.set || d.set === D.set) && foilOk(D, d.foil) &&
+      priceOk(D, d.price) && (D.disc === "" || d.discount * 100 >= D.disc)).sort(SORTS[D.sort]);
+    count.textContent = `${num(items.length)} offerte${items.length !== all.length ? ` su ${num(all.length)}` : ""}`;
+    pager(grid, more, items, (s) => grid.append(...s.map(dealCard)));
+    if (!items.length) { grid.replaceChildren(h("p", { class: "msg" }, "Nessuna offerta con questi filtri.")); more.hidden = true; }
+  };
+  const extra = [
+    field("Sconto ≥ %", inp(D, "disc", { type: "number", min: 0, max: 100, placeholder: "0" }, update)),
+    field("Ordina per", sel(D, "sort", [["discount", "Sconto"], ["saving", "Risparmio €"], ["price", "Prezzo"]], update))];
+  const page = h("section", {},
+    h("h1", {}, "Offerte CardTrader Zero"),
+    h("p", { class: "sub" }, "Offerte Zero molto più economiche della successiva, aggiornate ogni giorno."),
+    filterBar(D, update, sets, extra), count, grid, h("p", { class: "more" }, more));
+  update();
+  return page;
+}
+
+// ---------- radar ----------
+const R = { q: "", set: "", foil: "", min: "", max: "", risk: "", sort: "risk", dir: -1 };
+const COLS = [
+  ["risk", "Rischio"], ["name", "Carta"], ["price", "Prezzo Zero", 1], ["cm", "Trend CM", 1],
+  ["stock", "Stock", 1], ["sales7", "Vend. 7 gg (stima)", 1], ["cover", "Copertura (gg)", 1], [null, "Stock 14 gg"]];
+
+function spark(vals) {
+  const w = 84, hh = 26, p = 3;
+  const v = vals.length > 1 ? vals : [vals[0] ?? 0, vals[0] ?? 0];
+  const lo = Math.min(...v), hi = Math.max(...v), span = hi - lo || 1;
+  const pts = v.map((y, i) => `${(p + (i * (w - 2 * p)) / (v.length - 1)).toFixed(1)},${(hh - p - ((y - lo) / span) * (hh - 2 * p)).toFixed(1)}`).join(" ");
+  const s = document.createElementNS("http://www.w3.org/2000/svg", "svg");
+  s.setAttribute("class", "spark"); s.setAttribute("width", w); s.setAttribute("height", hh);
+  s.setAttribute("viewBox", `0 0 ${w} ${hh}`); s.setAttribute("role", "img");
+  s.setAttribute("aria-label", `Stock: da ${vals[0] ?? 0} a ${vals[vals.length - 1] ?? 0}`);
+  const l = document.createElementNS("http://www.w3.org/2000/svg", "polyline");
+  l.setAttribute("points", pts); s.append(l);
+  return s;
+}
+const gidHref = (g) => "#card/" + encodeURIComponent(g.gid);
+
+function radarRow(g) {
+  const r = g.risk;
+  return h("tr", {},
+    h("td", {}, r == null ? h("span", { class: "risk na" }, "dati insufficienti") : h("span", { class: "risk" + (r >= 67 ? " hi" : r >= 34 ? " mid" : "") }, Math.round(r))),
+    h("td", {}, h("div", { class: "who" }, img(g.sf, g.name),
+      h("div", {}, h("a", { class: "name", href: gidHref(g) }, g.name),
+        h("div", { class: "set" }, g.sets.map((s) => s.toUpperCase()).join(", "), g.foil && " · ", g.foil && h("span", { class: "badge foil" }, "Foil"))))),
+    h("td", { class: "num" }, eur(g.price)), h("td", { class: "num" }, eur(g.cm)),
+    h("td", { class: "num" }, num(g.stock)), h("td", { class: "num" }, num(g.sales7, 1)),
+    h("td", { class: "num" }, g.cover == null ? "–" : num(g.cover, 1)),
+    h("td", {}, spark(g.spark)));
+}
+
+async function radarPage() {
+  const all = await load("radar.json");
+  const sets = [...new Set(all.flatMap((g) => g.sets))].sort().map((s) => [s, s.toUpperCase()]);
+  const body = h("tbody");
+  const more = h("button", { class: "btn ghost", type: "button" });
+  const count = h("p", { class: "count" });
+  const head = h("tr");
+  const update = () => {
+    const q = R.q.trim().toLowerCase();
+    const k = R.sort, d = R.dir;
+    const items = all.filter((g) =>
+      (!q || g.name.toLowerCase().includes(q)) && (!R.set || g.sets.includes(R.set)) && foilOk(R, g.foil) &&
+      priceOk(R, g.price) && (R.risk === "" || (g.risk != null && g.risk >= R.risk)))
+      .sort((a, b) => {
+        const x = a[k], y = b[k];
+        if (x == null || y == null) return (x == null) - (y == null); // nulls always last
+        return (typeof x === "string" ? x.localeCompare(y) : x - y) * d;
+      });
+    count.textContent = `${num(items.length)} carte/versioni${items.length !== all.length ? ` su ${num(all.length)}` : ""}`;
+    head.replaceChildren(...COLS.map(([key, label, isNum]) => h("th", {
+      class: (key ? "sort" : "") + (isNum ? " num" : "") + (key === k ? " on" : ""),
+      "aria-sort": key === k ? (d > 0 ? "ascending" : "descending") : null,
+      onclick: key && (() => { R.dir = R.sort === key ? -R.dir : (key === "name" ? 1 : -1); R.sort = key; update(); }),
+    }, label + (key === k ? (d > 0 ? " ↑" : " ↓") : ""))));
+    pager(body, more, items, (s) => body.append(...s.map(radarRow)));
+    if (!items.length) { body.replaceChildren(h("tr", {}, h("td", { colspan: COLS.length, class: "muted" }, "Nessuna carta con questi filtri."))); more.hidden = true; }
+  };
+  const extra = field("Rischio ≥", inp(R, "risk", { type: "number", min: 0, max: 100, placeholder: "0" }, update));
+  const page = h("section", {},
+    h("h1", {}, "Radar spike"),
+    h("p", { class: "sub" }, "Carte raggruppate per versione di valore simile. Il rischio (0–100) è un'euristica su copertura dello stock, calo, accelerazione delle vendite stimate, gap con Cardmarket ed eventi. Parte dopo 3 giorni di storico."),
+    filterBar(R, update, sets, extra), count,
+    h("div", { class: "tablewrap" }, h("table", {}, h("thead", {}, head), body)),
+    h("p", { class: "more" }, more));
+  update();
+  return page;
+}
+
+// ---------- card detail ----------
+let charts = [], pending = [];
+const C = { blue: "#257de0", orange: "#f47230", ink2: "#666666", grid: "#e7e7e7", axis: "#c2c2c2" };
+
+function chartBox(title, note, build, fallback) {
+  const cv = h("canvas", { role: "img", "aria-label": title });
+  const box = h("div", { class: "chart" }, h("h3", {}, title), h("p", {}, note), h("div", { class: "cv" }, cv));
+  if (window.Chart) pending.push(() => charts.push(new window.Chart(cv, build()))); // creati dopo l'inserimento nel DOM
+  else box.querySelector(".cv").replaceChildren(h("p", { class: "msg" }, "Grafico non disponibile (Chart.js non caricato). Vedi la tabella dati sotto."));
+  return box;
+}
+function chartCfg(type, labels, datasets, { money = false, legend = false } = {}) {
+  const fmt = money ? (v) => eur(Math.round(v * 100)) : (v) => num(v, 1);
+  return {
+    type, data: { labels, datasets },
+    options: {
+      responsive: true, maintainAspectRatio: false, animation: false,
+      interaction: { mode: "index", intersect: false },
+      plugins: {
+        legend: { display: legend, position: "bottom", labels: { usePointStyle: true, boxWidth: 8, boxHeight: 8, color: C.ink2 } },
+        tooltip: { callbacks: { label: (c) => `${c.dataset.label}: ${fmt(c.parsed.y)}` } },
+      },
+      scales: {
+        x: { grid: { display: false }, border: { color: C.axis }, ticks: { color: C.ink2, maxTicksLimit: 6 } },
+        y: { beginAtZero: !money, grid: { color: C.grid }, border: { display: false }, ticks: { color: C.ink2, callback: (v) => (money ? eur(Math.round(v * 100)) : v) } },
+      },
+    },
+  };
+}
+const line = (label, data, color) => ({ label, data, borderColor: color, backgroundColor: color, borderWidth: 2, pointRadius: data.length < 4 ? 4 : 0, pointHoverRadius: 6, pointHitRadius: 14, tension: 0.15, spanGaps: false });
+
+async function cardPage(gid) {
+  const radar = await load("radar.json");
+  const g = radar.find((x) => x.gid === gid);
+  if (!g) return h("p", { class: "msg" }, "Carta non trovata nel radar. Potrebbe essere uscita dal catalogo: ", h("a", { href: "#radar" }, "torna al radar"), ".");
+
+  let hist = null, histErr = false, events = [];
+  try { hist = (await load(`history/${g.shard}.json`))[gid]; } catch { histErr = true; }
+  try { events = (await load("events.json")).events.filter((e) => e.name === g.name); } catch { /* sezione eventi opzionale */ }
+
+  const rows = hist ? hist.series : [];
+  const labels = rows.map((r) => fdate(r[0]).slice(0, 5));
+  const r = g.risk;
+  const stat = (l, v) => h("div", { class: "stat" }, h("span", {}, l), h("b", {}, v));
+
+  const page = h("section", {},
+    h("a", { class: "back", href: "#radar" }, "← Radar spike"),
+    h("div", { class: "hero" },
+      img(g.sf, g.name, "normal"),
+      h("div", {},
+        h("h1", {}, g.name),
+        h("p", { class: "sub" }, g.sets.map((s) => s.toUpperCase()).join(", "), g.foil ? " · Foil" : ""),
+        h("div", { class: "stats" },
+          stat("Prezzo Zero", eur(g.price)), stat("Trend CM", eur(g.cm)),
+          stat("Stock", num(g.stock)), stat("Vend. 7 gg (stima)", num(g.sales7, 1)),
+          stat("Copertura", g.cover == null ? "–" : num(g.cover, 1) + " gg"),
+          stat("Rischio", r == null ? "dati insufficienti" : Math.round(r))),
+        h("a", { class: "btn", href: ctUrl(g.bp), target: "_blank", rel: "noopener" }, "Vedi su CardTrader →"))));
+
+  page.append(h("h2", {}, "Storico"));
+  if (histErr || !hist) page.append(h("p", { class: "msg err" }, "Storico non disponibile per questa carta."));
+  else {
+    const price = rows.map((x) => (x[1] == null ? null : x[1] / 100));
+    const cm = rows.map((x) => (x[2] == null ? null : x[2] / 100));
+    page.append(h("div", { class: "charts" },
+      chartBox("Prezzo Zero vs Cardmarket", "Prezzo minimo Zero e trend Cardmarket, in €.",
+        () => chartCfg("line", labels, [line("Prezzo Zero", price, C.blue), line("Trend Cardmarket", cm, C.orange)], { money: true, legend: true })),
+      chartBox("Stock", "Copie totali in vendita (tutte le offerte).",
+        () => chartCfg("line", labels, [line("Stock", rows.map((x) => x[3]), C.blue)])),
+      chartBox("Vendite stimate al giorno", "Stima dalle variazioni delle offerte, non dati reali di vendita.",
+        () => chartCfg("bar", labels, [{ label: "Vendite stimate", data: rows.map((x) => x[4]), backgroundColor: C.blue, borderRadius: 3, maxBarThickness: 28 }]))));
+    page.append(h("details", {}, h("summary", {}, "Tabella dati"),
+      h("div", { class: "tablewrap" }, h("table", {},
+        h("thead", {}, h("tr", {}, ["Data", "Prezzo Zero", "Trend CM", "Stock", "Vendite stimate"].map((t, i) => h("th", { class: i ? "num" : "" }, t)))),
+        h("tbody", {}, [...rows].reverse().map((x) => h("tr", {}, h("td", {}, fdate(x[0])),
+          h("td", { class: "num" }, eur(x[1])), h("td", { class: "num" }, eur(x[2])), h("td", { class: "num" }, num(x[3])), h("td", { class: "num" }, num(x[4], 1)))))))));
+  }
+
+  if (hist && hist.members.length) {
+    page.append(h("h2", {}, "Versioni nel gruppo"),
+      h("div", { class: "tablewrap" }, h("table", {},
+        h("thead", {}, h("tr", {}, ["Edizione", "Prezzo Zero", "Trend CM", "Stock", ""].map((t, i) => h("th", { class: i && i < 4 ? "num" : "" }, t)))),
+        h("tbody", {}, hist.members.map((m) => h("tr", {}, h("td", {}, m.set.toUpperCase()),
+          h("td", { class: "num" }, eur(m.price)), h("td", { class: "num" }, eur(m.cm)), h("td", { class: "num" }, num(m.stock)),
+          h("td", {}, h("a", { href: ctUrl(m.bp), target: "_blank", rel: "noopener" }, "CardTrader →"))))))));
+  }
+
+  page.append(h("h2", {}, "Eventi per questa carta"));
+  page.append(events.length
+    ? eventList(events)
+    : h("p", { class: "muted" }, "Nessun evento negli ultimi 90 giorni."));
+  return page;
+}
+
+// ---------- events ----------
+const E = { type: "", format: "" };
+const fmtName = (e) => (e.type === "reprint" ? `in ${(e.set || "").toUpperCase()}` : `in ${cap(e.format || "")}`);
+
+function eventLi(e) {
+  const what = {
+    ban: "bandita", unban: "tornata legale (unban)", legal: "ora legale", reprint: "ristampata",
+  }[e.type] || e.type;
+  return h("li", {},
+    h("span", { class: "date" }, fdate(e.date)),
+    h("span", { class: `badge t-${e.type}` }, EV_LABEL[e.type] || e.type),
+    h("span", { class: "what" }, h("a", { href: "#radar", onclick: () => { R.q = e.name; R.set = ""; } }, e.name), ` ${what} ${fmtName(e)}`));
+}
+function eventList(items) { return h("ul", { class: "list" }, items.map(eventLi)); }
+
+async function eventsPage() {
+  const { events, upcoming } = await load("events.json");
+  const formats = [...new Set(events.map((e) => e.format).filter(Boolean))].sort().map((f) => [f, cap(f)]);
+  const list = h("ul", { class: "list" });
+  const more = h("button", { class: "btn ghost", type: "button" });
+  const count = h("p", { class: "count" });
+  const update = () => {
+    const items = events.filter((e) => (!E.type || e.type === E.type) && (!E.format || e.format === E.format));
+    count.textContent = `${num(items.length)} eventi negli ultimi 90 giorni`;
+    pager(list, more, items, (s) => list.append(...s.map(eventLi)));
+    if (!items.length) { list.replaceChildren(h("li", { class: "muted" }, "Nessun evento con questi filtri.")); more.hidden = true; }
+  };
+  const bar = h("div", { class: "filters" },
+    field("Tipo", sel(E, "type", [["", "Tutti"], ["ban", "Ban"], ["unban", "Unban"], ["legal", "Ora legale"], ["reprint", "Ristampe"]], update)),
+    field("Formato", sel(E, "format", [["", "Tutti"], ...formats], update)));
+  const up = [...(upcoming || [])].sort((a, b) => a.released_at.localeCompare(b.released_at));
+  const page = h("section", {},
+    h("h1", {}, "Eventi"),
+    h("p", { class: "sub" }, "Ban, unban, nuove legalità e ristampe rilevate confrontando Scryfall giorno per giorno."),
+    bar, count, list, h("p", { class: "more" }, more),
+    h("h2", {}, "Set in uscita"),
+    up.length ? h("ul", { class: "list" }, up.map((s) => h("li", {},
+      h("span", { class: "date" }, fdate(s.released_at)), h("span", { class: "badge" }, s.set_type),
+      h("span", { class: "what" }, s.name, " ", h("span", { class: "muted" }, `(${s.code.toUpperCase()})`)))))
+      : h("p", { class: "muted" }, "Nessun set in uscita noto."));
+  update();
+  return page;
+}
+
+// ---------- router & footer ----------
+let token = 0;
+async function route() {
+  const t = ++token;
+  const hash = location.hash.slice(1) || "deals";
+  const [name, ...rest] = hash.split("/");
+  const key = ["deals", "radar", "events", "card"].includes(name) ? name : "deals";
+  document.querySelectorAll("#nav a").forEach((a) => a.classList.toggle("on", a.dataset.r === (key === "card" ? "radar" : key)));
+  charts.forEach((c) => c.destroy()); charts = []; pending = [];
+  app.replaceChildren(h("p", { class: "msg" }, "Caricamento…"));
+  let view;
+  try {
+    view = await ({ deals: dealsPage, radar: radarPage, events: eventsPage, card: () => cardPage(decodeURIComponent(rest.join("/"))) }[key])();
+  } catch (e) {
+    view = errBox(e.message || "dati");
+  }
+  if (t !== token) return;
+  app.replaceChildren(view);
+  pending.forEach((f) => f()); pending = [];
+  window.scrollTo(0, 0);
+}
+
+async function footer() {
+  const u = document.getElementById("updated"), s = document.getElementById("stale");
+  try {
+    const m = await load("meta.json");
+    const t = Date.parse(m.updated);
+    u.textContent = `Ultimo aggiornamento: ${new Date(t).toLocaleString("it-IT", { dateStyle: "short", timeStyle: "short" })}`;
+    if (Date.now() - t > STALE_H * 3600e3) {
+      s.hidden = false;
+      s.textContent = `⚠ Dati non aggiornati da più di ${STALE_H} ore: i prezzi potrebbero essere vecchi.`;
+    }
+  } catch {
+    u.textContent = "Ultimo aggiornamento: non disponibile";
+    s.hidden = false; s.textContent = "⚠ Impossibile leggere meta.json: i dati potrebbero non essere aggiornati.";
+  }
+}
+
+window.addEventListener("hashchange", route);
+route();
+footer();
