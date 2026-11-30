@@ -53,6 +53,14 @@ def test_deal_guards():
     assert set(lang_profiles(ls)) == {"all", "en+it", "en", "jp"}
 
 
+def test_deal_conds():
+    ls = [L(1, 100, "Poor", qty=10), L(2, 300, "Moderately Played", qty=10), L(3, 1000), L(4, 1200, "Slightly Played")]
+    assert find_deal(ls)["price"] == 100  # all conditions: Poor 1,00 vs MP 3,00
+    d = find_deal(ls, conds=COND_PROFILES["nm-sp-mp"])
+    assert d["price"] == 300 and d["next_price"] == 1000 and d["cond_warning"] is True
+    assert find_deal(ls, conds=COND_PROFILES["nm-sp"]) is None  # 10,00 vs 12,00: no deal, and only 2 copies
+
+
 def test_change7():
     assert change7([100, None, 80]) == -0.2
     assert change7([None, 50]) is None and change7([0, 5]) is None
@@ -121,6 +129,7 @@ if __name__ == "__main__":
     test_threshold()
     test_deal()
     test_deal_guards()
+    test_deal_conds()
     test_change7()
     test_estimate_sales()
     test_group_variants()

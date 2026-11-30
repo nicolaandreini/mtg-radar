@@ -46,10 +46,11 @@ MIN_COPIES = 10   # Zero copies in the compared pool: thin pools make random pri
 OUTLIER = 3       # next price above OUTLIER x Cardmarket avg7 = placeholder price, not a real comparison
 
 
-def find_deal(listings, langs=None, cm=None, min_copies=MIN_COPIES):
-    """Cheapest Zero listing vs the next Zero listing (any condition) among languages `langs` (None = all)."""
+def find_deal(listings, langs=None, cm=None, min_copies=MIN_COPIES, conds=None):
+    """Cheapest Zero listing vs the next Zero listing among languages `langs` and conditions `conds` (None = all)."""
     pool = [p for p in listings if clean(p) and is_zero(p) and _cents(p) >= 50
-            and (langs is None or _ph(p).get("mtg_language") in langs)]
+            and (langs is None or _ph(p).get("mtg_language") in langs)
+            and (conds is None or _ph(p).get("condition") in conds)]
     copies = sum(p["quantity"] for p in pool)
     if len(pool) < 2 or copies < min_copies:
         return None
@@ -66,6 +67,11 @@ def find_deal(listings, langs=None, cm=None, min_copies=MIN_COPIES):
             "condition": _ph(c).get("condition"), "next_condition": _ph(n).get("condition"),
             "cond_warning": _rank(c) >= 3 and _rank(c) > _rank(n),
             "country": c["user"].get("country_code"), "one_day": c["user"].get("one_day_ready", False)}
+
+
+# condition filters offered on the site; the default is nm-sp-mp
+COND_PROFILES = {"nm": {"Mint", "Near Mint"}, "nm-sp": {"Mint", "Near Mint", "Slightly Played"},
+                 "nm-sp-mp": {"Mint", "Near Mint", "Slightly Played", "Moderately Played"}, "all": None}
 
 
 def lang_profiles(listings):

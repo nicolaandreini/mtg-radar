@@ -81,7 +81,8 @@ function pager(host, more, items, add) {
 }
 
 // ---------- deals ----------
-const D = { q: "", set: "", foil: "", min: "", max: "", disc: "", lang: "en+it", sort: "discount" };
+const D = { q: "", set: "", foil: "", min: "", max: "", disc: "", lang: "en+it", cond: "nm-sp-mp", sort: "discount" };
+const CONDS = [["nm-sp-mp", "NM + SP + MP"], ["nm-sp", "NM + SP"], ["nm", "Solo NM / Mint"], ["all", "Tutte le condizioni"]];
 const LANG = { all: "Tutte le lingue", "en+it": "Inglese + italiano", en: "Solo inglese", it: "Solo italiano", fr: "Solo francese", de: "Solo tedesco", es: "Solo spagnolo", pt: "Solo portoghese", jp: "Solo giapponese", ko: "Solo coreano", ru: "Solo russo", "zh-CN": "Solo cinese (sempl.)", "zh-TW": "Solo cinese (trad.)" };
 const langLabel = (k) => LANG[k] || "Solo " + k.toUpperCase();
 // signed % change; for stock a fall is the spike signal, for price a rise
@@ -121,7 +122,7 @@ async function dealsPage() {
   const update = () => {
     const q = D.q.trim().toLowerCase();
     const items = all.filter((d) =>
-      (d.prof || "all") === D.lang && (!q || d.name.toLowerCase().includes(q)) && (!D.set || d.set === D.set) && foilOk(D, d.foil) &&
+      (d.prof || "all") === D.lang && (d.pc || "all") === D.cond && (!q || d.name.toLowerCase().includes(q)) && (!D.set || d.set === D.set) && foilOk(D, d.foil) &&
       priceOk(D, d.price) && (D.disc === "" || d.discount * 100 >= D.disc)).sort(SORTS[D.sort]);
     count.textContent = `${num(items.length)} offerte`;
     pager(grid, more, items, (s) => grid.append(...s.map(dealCard)));
@@ -129,13 +130,15 @@ async function dealsPage() {
   };
   const profs = [...new Set(all.map((d) => d.prof || "all"))].sort((a, b) => (a === "all" ? -1 : b === "all" ? 1 : a === "en+it" ? -1 : b === "en+it" ? 1 : langLabel(a).localeCompare(langLabel(b))));
   if (!profs.includes(D.lang)) D.lang = profs[0]; // dati senza filtri di lingua: "Tutte"
+  if (!all.some((d) => d.pc)) D.cond = "all"; // dati senza filtri di condizione
   const extra = [
     field("Lingua", sel(D, "lang", profs.map((k) => [k, langLabel(k)]), update)),
+    field("Condizioni", sel(D, "cond", CONDS, update)),
     field("Sconto ≥ %", inp(D, "disc", { type: "number", min: 0, max: 100, placeholder: "0" }, update)),
     field("Ordina per", sel(D, "sort", [["discount", "Sconto"], ["saving", "Risparmio €"], ["price", "Prezzo"]], update))];
   const page = h("section", {},
     h("h1", {}, "Offerte CardTrader Zero"),
-    h("p", { class: "sub" }, "Offerte Zero molto più economiche della successiva offerta Zero (stessa selezione di lingue), con almeno 10 copie Zero disponibili. Aggiornate ogni giorno."),
+    h("p", { class: "sub" }, "Offerte Zero molto più economiche della successiva offerta Zero nelle lingue e condizioni scelte, con almeno 10 copie Zero disponibili. Aggiornate ogni giorno."),
     filterBar(D, update, sets, extra), count, grid, h("p", { class: "more" }, more));
   update();
   return page;

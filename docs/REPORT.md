@@ -40,7 +40,8 @@ Un push su `main` non raccoglie dati: ripubblica solo il sito con i dati esisten
 ## Regole implementate (valori attuali)
 - **Variante** = carta × foil. **Prezzo di riferimento** = minimo Zero NM/Mint, inglese, non graded/signed/altered.
 - **Offerta Zero** (modifiche del 30/11, pomeriggio): per ogni filtro di lingua si confronta la Zero più economica con la seconda Zero più economica tra le offerte di quelle lingue, in qualsiasi condizione.
-  - Filtri di lingua: tutte, inglese + italiano, e una per ogni lingua presente.
+  - Filtri di lingua: tutte, inglese + italiano (predefinito), e una per ogni lingua presente.
+  - Filtri di condizione (`COND_PROFILES` in `logic.py`): NM + SP + MP (predefinito), NM + SP, solo NM/Mint, tutte. Il confronto avviene solo tra offerte nelle condizioni scelte.
   - Serve un minimo di **10 copie Zero** nel gruppo di offerte confrontato (`MIN_COPIES` in `logic.py`).
   - Si scarta il confronto se la seconda offerta costa più di 3 volte la media Cardmarket a 7 giorni (`OUTLIER`): esclude i prezzi messi a caso tipo 9.999.999 €. Le carte senza prezzo Cardmarket non generano offerte.
   - È un'offerta se risparmi ≥ 2 € e lo sconto è ≥ 37% a 2 €, che scende in modo logaritmico fino al 15% a 50 €.

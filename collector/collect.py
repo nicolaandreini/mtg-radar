@@ -94,7 +94,8 @@ def fetch_expansion(exp, cat, idx, tracked=frozenset(), cmk=None):
         cm = next((v[1 if foil else 0] for i in b.get("card_market_ids") or [] if (v := (cmk or {}).get(i)) and v[1 if foil else 0]),
                   None) or idx.get(sf, (None, None))[1 if foil else 0]
         # no Cardmarket price = no way to tell a placeholder next price (e.g. 99.999 €) from a real one: no deal
-        deals = {k: d for k, langs in logic.lang_profiles(ls).items() if (d := logic.find_deal(ls, langs, cm))} if cm else {}
+        deals = {(kl, kc): d for kl, langs in logic.lang_profiles(ls).items() for kc, conds in logic.COND_PROFILES.items()
+                 if (d := logic.find_deal(ls, langs, cm, conds=conds))} if cm else {}
         recs.append({"vk": vk, "bp": bp, "name": b["name"], "sf": sf, "foil": foil, "set": exp["code"],
                      "set_name": exp["name"], "price": logic.ref_price(ls), "cm": cm,
                      "stock": sum(p["quantity"] for p in ls),
@@ -290,8 +291,8 @@ def main(argv=None):
             {"bp": v["bp"], "set": v["set"], "set_name": v["set_name"], "price": v["now"], "cm": v["cm"], "stock": v["stock"]} for v in g]}
 
     deals = sorted(({"bp": r["bp"], "name": r["name"], "set": r["set"], "set_name": r["set_name"],
-                     "foil": r["foil"], "sf": r["sf"], "cm": r["cm"], "prof": k, **d}
-                    for r in recs for k, d in r["deals"].items()),
+                     "foil": r["foil"], "sf": r["sf"], "cm": r["cm"], "prof": kl, "pc": kc, **d}
+                    for r in recs for (kl, kc), d in r["deals"].items()),
                    key=lambda d: -d["saving"])
 
     out = lambda f: os.path.join(a.out, f)
@@ -307,7 +308,7 @@ def main(argv=None):
     _write(out("events.json"), _dump({"events": events, "upcoming": upcoming}))
     _write(out("meta.json"), _dump({"updated": now.strftime("%Y-%m-%dT%H:%M:%SZ"),
                                     "expansions_ok": len(ok_ids), "expansions_failed": failed,
-                                    "variants": len(recs), "deals": sum(d["prof"] == "all" for d in deals)}))
+                                    "variants": len(recs), "deals": sum(d["prof"] == "all" and d["pc"] == "nm-sp-mp" for d in deals)}))
     print(f"ok={len(ok_ids)} failed={failed} variants={len(recs)} radar={len(radar)} deals={len(deals)}")
 
 
