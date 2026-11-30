@@ -1,0 +1,7 @@
+readmi.txt
+state/
+out/
+__pycache__/
+*.pyc
+.superpowers/
+site/data/
