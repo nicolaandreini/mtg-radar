@@ -25,7 +25,9 @@ jobs:
           case $rc in 0) git clone --depth 1 -b data https://github.com/${{ github.repository }} state ;; 2) mkdir -p state ;; *) echo "data branch unreachable ($rc)"; exit 1 ;; esac
       - uses: actions/cache/restore@v6
         with:
-          path: state/snapshot.csv.gz
+          path: |
+            state/snapshot.csv.gz
+            state/snapshot.id
           key: snap-none
           restore-keys: snap-
       - uses: actions/setup-python@v7
@@ -40,18 +42,21 @@ jobs:
         env:
           CARDTRADER_TOKEN: ${{ secrets.CARDTRADER_TOKEN }}
         run: /usr/bin/time -v python3 collector/collect.py --state state --out state/data
+      - name: Publish data branch
+        if: github.event_name != 'push'
+        run: |
+          cd state && rm -rf .git && git init -q -b data && git add -A ':!snapshot.csv.gz' ':!snapshot.id' \
+            && git -c user.name=github-actions -c user.email=github-actions@users.noreply.github.com commit -qm "data $(date -u +%F)" \
+            && git push -f "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}" data
+      # after the publish: a snapshot is cached only once its run.id is on the data branch
       - name: Save snapshot cache
         if: github.event_name != 'push' && success()
         uses: actions/cache/save@v6
         with:
-          path: state/snapshot.csv.gz
+          path: |
+            state/snapshot.csv.gz
+            state/snapshot.id
           key: snap-${{ github.run_id }}
-      - name: Publish data branch
-        if: github.event_name != 'push'
-        run: |
-          cd state && rm -rf .git && git init -q -b data && git add -A ':!snapshot.csv.gz' \
-            && git -c user.name=github-actions -c user.email=github-actions@users.noreply.github.com commit -qm "data $(date -u +%F)" \
-            && git push -f "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}" data
       - name: Assemble site
         run: |
           mkdir _site && cp -r site/. _site/ && rm -f _site/ref.test.mjs

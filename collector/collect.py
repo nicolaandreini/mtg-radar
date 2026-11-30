@@ -41,6 +41,10 @@ def _load(path, default):
         return json.load(f)
 
 
+def _read_id(path):
+    return open(path, encoding="utf-8").read().strip() if os.path.exists(path) else None
+
+
 def _cents(s):
     return round(float(s) * 100) if s else None
 
@@ -125,6 +129,14 @@ def main(argv=None):
     prev_names = _load(st("names.json.gz"), {})
     history = _load(st("history.json.gz"), {})
     prev_snap = _read_snapshot(st("snapshot.csv.gz"))
+    # snapshot (actions cache) and history (data branch) are saved separately: if their run ids differ,
+    # the snapshot is from another run, so sales against it would be double-counted or lost
+    run_id = now.strftime("%Y-%m-%dT%H:%M:%S.%fZ")
+    if os.path.exists(st("snapshot.csv.gz")):
+        sid, rid = _read_id(st("snapshot.id")), _read_id(st("run.id"))
+        if sid is None or sid != rid:
+            print(f"snapshot.id {sid} != run.id {rid}: previous snapshot ignored, sales 0 this run", file=sys.stderr)
+            prev_snap = []
 
     exps = ct.magic_expansions()
     if a.limit:
@@ -164,6 +176,7 @@ def main(argv=None):
         r["sales"] = logic.estimate_sales(prev_by.get(r["vk"], {}), cur_by[r["vk"]]) if prev_snap else 0
     # failed/unfetched expansions keep their previous snapshot rows
     _write_snapshot(st("snapshot.csv.gz"), snap + [r for r in prev_snap if r[3] not in ok_ids])
+    _write(st("snapshot.id"), run_id)
 
     # history: replace today's row (sales accumulate over same-day runs), keep 365 days,
     # record only price >= 30 or already tracked
@@ -183,6 +196,7 @@ def main(argv=None):
             add_row(vk, None, history[vk][-1][2], 0, logic.estimate_sales(pids, {}))
     history = {k: v for k, v in ((k, [x for x in v if x[0] >= cutoff]) for k, v in history.items()) if v}
     _write(st("history.json.gz"), _dump(history), gz=True)
+    _write(st("run.id"), run_id)
 
     # events
     ev_path = st("events.json")

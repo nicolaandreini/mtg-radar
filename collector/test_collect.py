@@ -3,6 +3,7 @@ import csv
 import gzip
 import json
 import os
+import shutil
 import sys
 import tempfile
 
@@ -81,4 +82,26 @@ except SystemExit as e:
     assert "too many failed expansions: 11/11" in str(e)
 assert {f: os.path.getmtime(os.path.join(st, f)) for f in os.listdir(st)} == before
 ct.magic_expansions = exps
+# (g) snapshot cache and data branch out of step (cache save failed after publish, or id missing):
+# the previous snapshot is ignored, so that run adds no sales
+qty[1] = 10
+collect.main(args)
+sales = lambda: hist()["10:n"][-1][4]
+s0, old = sales(), D + "/old"
+os.makedirs(old)
+for f in ("snapshot.csv.gz", "snapshot.id"):
+    shutil.copy(os.path.join(st, f), old)
+collect.main(args)  # publishes a new run.id; its snapshot cache is then "lost"
+for f in ("snapshot.csv.gz", "snapshot.id"):
+    shutil.copy(os.path.join(old, f), st)
+qty[1] = 8
+collect.main(args)
+assert sales() == s0, (sales(), s0)
+os.remove(st + "/snapshot.id")
+qty[1] = 6
+collect.main(args)
+assert sales() == s0
+qty[1] = 5  # ids back in step: sales count again
+collect.main(args)
+assert sales() == s0 + 1
 print("ok")
