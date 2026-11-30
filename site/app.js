@@ -165,7 +165,7 @@ async function dealsPage() {
     field("Ordina elenco per", sel(D, "sort", [["discount", "Sconto"], ["saving", "Risparmio €"], ["price", "Prezzo"]], update))];
   const page = h("section", {},
     h("h1", {}, "Offerte CardTrader Zero"),
-    h("p", { class: "sub" }, "Offerte Zero molto più economiche della successiva offerta Zero nelle lingue e condizioni scelte, con almeno 10 copie Zero disponibili. Aggiornate ogni 3 ore."),
+    h("p", { class: "sub" }, "Offerte Zero molto più economiche della successiva offerta Zero nelle lingue e condizioni scelte, con almeno 10 copie Zero disponibili. Aggiornate ogni ora."),
     filterBar(D, update, sets, extra), count,
     h("h2", {}, "Le 10 migliori offerte"),
     h("p", { class: "muted small" }, "Ordinate per euro risparmiati × sconto."),

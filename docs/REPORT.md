@@ -14,7 +14,7 @@ Documento per riprendere il progetto e fare modifiche. Il progetto completo è i
 | Esecuzioni | tab *Actions* del repo, workflow `collect` |
 
 ## Come funziona
-1. **GitHub Actions** (`.github/workflows/collect.yml`) gira ogni 3 ore (00, 03, 06, … UTC), oppure a mano: *Actions → collect → Run workflow*, o da terminale `gh workflow run collect.yml`.
+1. **GitHub Actions** (`.github/workflows/collect.yml`) gira ogni ora (al minuto 0; il file Scryfall è in cache e si scarica una volta al giorno), oppure a mano: *Actions → collect → Run workflow*, o da terminale `gh workflow run collect.yml`.
 2. Ripristina lo stato dal branch `data` e lo snapshot dalla cache, poi lancia i test offline.
 3. `collector/collect.py` scarica le offerte di tutti gli 802 set Magic da CardTrader (in circa 9 minuti) e il file giornaliero di Scryfall (prezzi Cardmarket, legalità, stampe). Calcola offerte, storico, gruppi, rischio ed eventi.
 4. Pubblica lo stato sul branch `data` e salva lo snapshot in cache.

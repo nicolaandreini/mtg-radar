@@ -1,6 +1,6 @@
 name: collect
 on:
-  schedule: [{ cron: "0 */3 * * *" }]
+  schedule: [{ cron: "0 * * * *" }]
   workflow_dispatch:
   push:
     branches: [main]
@@ -30,6 +30,14 @@ jobs:
             state/snapshot.id
           key: snap-none
           restore-keys: snap-
+      # Scryfall bulk (~650 MB) once per day, not on every hourly run
+      - id: day
+        run: echo "d=$(date -u +%F)" >> "$GITHUB_OUTPUT"
+      - uses: actions/cache@v6
+        if: github.event_name != 'push'
+        with:
+          path: out/default_cards.json
+          key: scryfall-${{ steps.day.outputs.d }}
       - uses: actions/setup-python@v7
         with: { python-version: "3.12" }
       - name: Offline tests
