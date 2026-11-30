@@ -369,10 +369,10 @@ async function footer() {
     const m = await load("meta.json");
     const t = Date.parse(m.updated);
     u.textContent = `Ultimo aggiornamento: ${new Date(t).toLocaleString("it-IT", { dateStyle: "short", timeStyle: "short" })}`;
-    if (Date.now() - t > STALE_H * 3600e3) {
-      s.hidden = false;
-      s.textContent = `⚠ Dati non aggiornati da più di ${STALE_H} ore: i prezzi potrebbero essere vecchi.`;
-    }
+    const warn = [];
+    if (Date.now() - t > STALE_H * 3600e3) warn.push(`⚠ Dati non aggiornati da più di ${STALE_H} ore: i prezzi potrebbero essere vecchi.`);
+    if (m.expansions_failed > 0) warn.push(`⚠ ${num(m.expansions_failed)} edizioni non aggiornate in questo giro.`);
+    if (warn.length) { s.hidden = false; s.textContent = warn.join(" "); }
   } catch {
     u.textContent = "Ultimo aggiornamento: non disponibile";
     s.hidden = false; s.textContent = "⚠ Impossibile leggere meta.json: i dati potrebbero non essere aggiornati.";

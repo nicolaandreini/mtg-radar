@@ -149,6 +149,8 @@ def main(argv=None):
             recs += res[0]
             snap += res[1]
             ok_ids.add(exp["id"])
+    if failed > max(10, len(exps) // 20):  # before any state write: keep yesterday's data rather than publish a hollow run
+        sys.exit(f"too many failed expansions: {failed}/{len(exps)}")
 
     # sales vs previous snapshot (none -> all 0)
     prev_by, prev_exp = defaultdict(dict), {}

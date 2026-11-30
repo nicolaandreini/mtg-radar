@@ -70,4 +70,15 @@ assert all(r["name"] != "Shock" for r in radar)
 
 for v in hist().values():  # (e) no duplicate dates
     assert len({x[0] for x in v}) == len(v)
+
+# (f) too many failed expansions (the blueprints stub raises for unknown ids): exit before writing any state
+before, exps = {f: os.path.getmtime(os.path.join(st, f)) for f in os.listdir(st)}, ct.magic_expansions
+ct.magic_expansions = lambda: [{"id": 9, "code": f"x{i}", "name": "X"} for i in range(11)]
+try:
+    collect.main(args)
+    raise AssertionError("expected SystemExit")
+except SystemExit as e:
+    assert "too many failed expansions: 11/11" in str(e)
+assert {f: os.path.getmtime(os.path.join(st, f)) for f in os.listdir(st)} == before
+ct.magic_expansions = exps
 print("ok")
