@@ -93,7 +93,8 @@ def fetch_expansion(exp, cat, idx, tracked=frozenset(), cmk=None):
         # Cardmarket 7-day average (price guide by idProduct); Scryfall trend only as fallback
         cm = next((v[1 if foil else 0] for i in b.get("card_market_ids") or [] if (v := (cmk or {}).get(i)) and v[1 if foil else 0]),
                   None) or idx.get(sf, (None, None))[1 if foil else 0]
-        deals = {k: d for k, langs in logic.lang_profiles(ls).items() if (d := logic.find_deal(ls, langs, cm))}
+        # no Cardmarket price = no way to tell a placeholder next price (e.g. 99.999 €) from a real one: no deal
+        deals = {k: d for k, langs in logic.lang_profiles(ls).items() if (d := logic.find_deal(ls, langs, cm))} if cm else {}
         recs.append({"vk": vk, "bp": bp, "name": b["name"], "sf": sf, "foil": foil, "set": exp["code"],
                      "set_name": exp["name"], "price": logic.ref_price(ls), "cm": cm,
                      "stock": sum(p["quantity"] for p in ls),

@@ -42,7 +42,7 @@ Un push su `main` non raccoglie dati: ripubblica solo il sito con i dati esisten
 - **Offerta Zero** (modifiche del 30/11, pomeriggio): per ogni filtro di lingua si confronta la Zero più economica con la seconda Zero più economica tra le offerte di quelle lingue, in qualsiasi condizione.
   - Filtri di lingua: tutte, inglese + italiano, e una per ogni lingua presente.
   - Serve un minimo di **10 copie Zero** nel gruppo di offerte confrontato (`MIN_COPIES` in `logic.py`).
-  - Si scarta il confronto se la seconda offerta costa più di 3 volte la media Cardmarket a 7 giorni (`OUTLIER`): esclude i prezzi messi a caso tipo 9.999.999 €.
+  - Si scarta il confronto se la seconda offerta costa più di 3 volte la media Cardmarket a 7 giorni (`OUTLIER`): esclude i prezzi messi a caso tipo 9.999.999 €. Le carte senza prezzo Cardmarket non generano offerte.
   - È un'offerta se risparmi ≥ 2 € e lo sconto è ≥ 37% a 2 €, che scende in modo logaritmico fino al 15% a 50 €.
   - Le offerte sotto 0,50 € sono escluse.
   - Badge "⚠ condizione peggiore" se la più economica è MP o peggio ed è in condizione peggiore della seconda.
