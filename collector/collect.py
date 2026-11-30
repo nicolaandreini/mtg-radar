@@ -71,14 +71,19 @@ def _foil(p):
     return str(p.get("properties_hash", {}).get("mtg_foil")).lower() == "true"
 
 
-def fetch_expansion(exp, cat, idx):
-    """Returns (variant records, snapshot rows). Raw payloads never leave this function."""
+def fetch_expansion(exp, cat, idx, tracked=frozenset()):
+    """Returns (variant records, snapshot rows). Raw payloads never leave this function.
+    Tracked variants with no listings today get a sold-out record (price None, stock 0)."""
     bps = {b["id"]: b for b in ct.blueprints(exp["id"]) if b.get("category_id") == cat}
     by = defaultdict(list)
     for key, listings in ct.products(exp["id"]).items():
         if int(key) in bps:
             for p in listings:
                 by[(int(key), _foil(p))].append(p)
+    for bp in bps:
+        for foil in (False, True):
+            if f"{bp}:{'f' if foil else 'n'}" in tracked:
+                by.setdefault((bp, foil), [])
     recs, snap = [], []
     for (bp, foil), ls in by.items():
         b = bps[bp]
@@ -168,9 +173,11 @@ def main(argv=None):
         exps = exps[:a.limit]
     cat = ct.single_card_category_id()
 
+    tracked = set(history)
+
     def work(exp):
         try:
-            return exp, fetch_expansion(exp, cat, idx)
+            return exp, fetch_expansion(exp, cat, idx, tracked)
         except Exception as e:  # one bad expansion must not stop the run; never log headers/tokens
             print(f"expansion {exp.get('code')} failed: {type(e).__name__}", file=sys.stderr)
             return exp, None
@@ -190,10 +197,9 @@ def main(argv=None):
         sys.exit(f"too many failed expansions: {failed}/{len(exps)}")
 
     # sales vs previous snapshot (none -> all 0)
-    prev_by, prev_exp = defaultdict(dict), {}
-    for pid, vk, q, exp_id in prev_snap:
+    prev_by = defaultdict(dict)
+    for pid, vk, q, _ in prev_snap:
         prev_by[vk][pid] = q
-        prev_exp[vk] = exp_id
     cur_by = defaultdict(dict)
     for pid, vk, q, _ in snap:
         cur_by[vk][pid] = q
@@ -216,10 +222,6 @@ def main(argv=None):
     for r in recs:
         if r["vk"] in history or (r["price"] is not None and r["price"] >= MIN_CENTS):
             add_row(r["vk"], r["price"], r["cm"], r["stock"], r["sales"])
-    # sold out: in the previous snapshot of an expansion fetched OK, no listings today
-    for vk, pids in prev_by.items():
-        if vk in history and vk not in cur_by and prev_exp[vk] in ok_ids:
-            add_row(vk, None, history[vk][-1][2], 0, logic.estimate_sales(pids, {}))
     history = {k: v for k, v in ((k, [x for x in v if x[0] >= cutoff]) for k, v in history.items()) if v}
     save_history(a.state, history)
     _write(st("run.id"), run_id)
@@ -242,10 +244,17 @@ def main(argv=None):
 
     # radar
     radar, shards = [], defaultdict(dict)
-    for g in logic.group_variants(recs):
-        g.sort(key=lambda v: v["price"])
-        cheap = g[0]
-        if cheap["price"] < MIN_CENTS:
+    def last_price(vk):
+        return next((x[1] for x in reversed(history.get(vk, [])) if x[1] is not None), None)
+
+    # a tracked variant with no price today (sold out, or no NM/EN Zero offer) groups at its last known price,
+    # so it stays in its group and the gid and the group series do not change; "now" is today's real price
+    cands = [dict(r, now=r["price"], price=last_price(r["vk"]) if r["price"] is None else r["price"]) for r in recs]
+    for g in logic.group_variants(cands):  # each group sorted by grouping price
+        live = [v for v in g if v["now"] is not None]
+        cheap = min(live, key=lambda v: v["now"]) if live else g[0]
+        price = cheap["now"] if live else cheap["price"]
+        if price < MIN_CENTS:
             continue
         series = logic.group_series([history.get(v["vk"], []) for v in g])
         last7 = series[-7:]
@@ -253,16 +262,18 @@ def main(argv=None):
         stock = sum(v["stock"] for v in g)
         gid = f"{cheap['name']}|{'f' if cheap['foil'] else 'n'}|{min(v['bp'] for v in g)}"
         rec = {"gid": gid, "name": cheap["name"], "foil": cheap["foil"], "sets": list(dict.fromkeys(v["set"] for v in g)),
-               "bp": cheap["bp"], "sf": cheap["sf"], "price": cheap["price"], "cm": cheap["cm"],
+               "bp": cheap["bp"], "sf": cheap["sf"], "price": price, "cm": cheap["cm"],
                "stock": stock, "stock_zero": sum(v["stock_zero"] for v in g),
                "sales7": sales7,
                "cover": round(stock / (sales7 / len(last7)), 1) if sales7 else None,
                "risk": logic.risk_score(series, ev_by_name.get(cheap["name"], []), today),
                "spark": [x[3] for x in series[-14:]]}
+        if not live:
+            rec["stale_price"] = True  # whole group sold out: last known price
         radar.append(rec)
         # the card page reads only its shard: radar record + recent series + members
         shards[shard_of(cheap["name"])][gid] = {"radar": rec, "series": [x for x in series if x[0] >= site_cut], "members": [
-            {"bp": v["bp"], "set": v["set"], "price": v["price"], "cm": v["cm"], "stock": v["stock"]} for v in g]}
+            {"bp": v["bp"], "set": v["set"], "price": v["now"], "cm": v["cm"], "stock": v["stock"]} for v in g]}
 
     deals = sorted(({"bp": r["bp"], "name": r["name"], "set": r["set"], "set_name": r["set_name"],
                      "foil": r["foil"], "sf": r["sf"], "cm": r["cm"], **r["deal"]} for r in recs if r["deal"]),

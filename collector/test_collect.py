@@ -6,6 +6,7 @@ import os
 import shutil
 import sys
 import tempfile
+from datetime import datetime, timedelta, timezone
 import zlib
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
@@ -71,7 +72,7 @@ collect.main(args)
 row = hist()["20:n"]
 assert len(row) == 1 and row[0][1] is None and row[0][3] == 0 and row[0][4] == 5  # vanished listing counts 0.5, row
 radar = json.load(open(out + "/radar.json"))
-assert all(r["name"] != "Shock" for r in radar)
+assert all(r["name"] != "Shock" for r in radar)  # tracked today only: no earlier price to show
 
 for v in hist().values():  # (e) no duplicate dates
     assert len({x[0] for x in v}) == len(v)
@@ -108,4 +109,33 @@ assert sales() == s0
 qty[1] = 5  # ids back in step: sales count again
 collect.main(args)
 assert sales() == s0 + 1
+# (h) sell-out keeps the group: two Bolt printings 100/110, the cheapest sells out, then both.
+# Starts from a legacy single history.json.gz, which must be migrated.
+st, out = D + "/st2", D + "/out2"
+args = ["--state", st, "--out", out, "--bulk", bulk]
+day = lambda n: (datetime.now(timezone.utc) - timedelta(days=n)).strftime("%Y-%m-%d")
+os.makedirs(st)
+with gzip.open(st + "/history.json.gz", "wt") as f:
+    json.dump({"10:n": [[day(200), 100, 100, 9, 0], [day(1), 100, 100, 7, 1]], "20:n": [[day(1), 110, 100, 5, 0]]}, f)
+ct.blueprints = lambda e: [{"id": 10 * e, "category_id": 9, "name": "Bolt", "scryfall_id": "s1"}]
+listed = {1: 100, 2: 110}
+ct.products = lambda e: {str(10 * e): [{"id": 100 * e, "quantity": 4, "price": {"cents": listed[e]}, "user": {"can_sell_via_hub": True},
+                                         "properties_hash": {"mtg_language": "en", "condition": "Near Mint"}}]} if e in listed else {}
+collect.main(args)
+assert not os.path.exists(st + "/history.json.gz") and len(os.listdir(st + "/history")) == 64
+assert [x[0] for x in hist()["10:n"]] == [day(200), day(1), day(0)]
+
+del listed[1]  # cheapest printing sells out
+collect.main(args)
+radar = json.load(open(out + "/radar.json"))
+assert [(r["gid"], r["price"], r["sets"], "stale_price" in r) for r in radar] == [("Bolt|n|10", 110, ["aaa", "bbb"], False)], radar
+e = json.load(open(out + f"/history/{collect.shard_of('Bolt')}.json"))["Bolt|n|10"]
+assert {"bp": 10, "set": "aaa", "price": None, "cm": 100, "stock": 0} in e["members"]
+assert e["series"] == [[day(1), 100, 100, 12, 1], [day(0), 110, 100, 4, 2]], e["series"]  # 200-day row: state only
+assert hist()["10:n"][0][0] == day(200) and hist()["10:n"][-1][3:] == [0, 2]  # 4 vanished copies count 0.5 each
+
+del listed[2]  # whole group sold out: stays, at its last known price
+collect.main(args)
+r = json.load(open(out + "/radar.json"))
+assert [(x["gid"], x["price"], x["bp"], x.get("stale_price")) for x in r] == [("Bolt|n|10", 100, 10, True)], r
 print("ok")

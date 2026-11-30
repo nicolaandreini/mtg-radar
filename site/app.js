@@ -152,6 +152,8 @@ function spark(vals) {
   return s;
 }
 const gidHref = (g) => "#card/" + encodeURIComponent(g.gid);
+// stale_price: every version of the group is sold out, the price is the last one seen
+const priceOf = (g) => (g.stale_price ? [eur(g.price), h("small", { class: "stale" }, "esaurito / prezzo ultimo noto")] : eur(g.price));
 
 function radarRow(g) {
   const r = g.risk;
@@ -160,7 +162,7 @@ function radarRow(g) {
     h("td", {}, h("div", { class: "who" }, img(g.sf, g.name),
       h("div", {}, h("a", { class: "name", href: gidHref(g) }, g.name),
         h("div", { class: "set" }, g.sets.map((s) => s.toUpperCase()).join(", "), g.foil && " · ", g.foil && h("span", { class: "badge foil" }, "Foil"))))),
-    h("td", { class: "num" }, eur(g.price)), h("td", { class: "num" }, eur(g.cm)),
+    h("td", { class: "num" }, priceOf(g)), h("td", { class: "num" }, eur(g.cm)),
     h("td", { class: "num" }, num(g.stock)), h("td", { class: "num" }, num(g.sales7, 1)),
     h("td", { class: "num" }, g.cover == null ? "–" : num(g.cover, 1)),
     h("td", {}, spark(g.spark)));
@@ -257,7 +259,7 @@ async function cardPage(gid) {
         h("h1", {}, g.name),
         h("p", { class: "sub" }, g.sets.map((s) => s.toUpperCase()).join(", "), g.foil ? " · Foil" : ""),
         h("div", { class: "stats" },
-          stat("Prezzo Zero", eur(g.price)), stat("Trend CM", eur(g.cm)),
+          stat("Prezzo Zero", priceOf(g)), stat("Trend CM", eur(g.cm)),
           stat("Stock", num(g.stock)), stat("Vend. 7 gg (stima)", num(g.sales7, 1)),
           stat("Copertura", g.cover == null ? "–" : num(g.cover, 1) + " gg"),
           stat("Rischio", r == null ? "dati insufficienti" : Math.round(r))),
