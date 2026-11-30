@@ -1,0 +1,73 @@
+"""Offline check of collect.main: stubs CardTrader/Scryfall, runs several times on a temp state."""
+import csv
+import gzip
+import json
+import os
+import sys
+import tempfile
+
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import collect
+import ct
+import scryfall
+
+D = tempfile.mkdtemp()
+bulk, st, out = D + "/bulk.json", D + "/st", D + "/out"
+cards = [{"id": "s1", "name": "Bolt", "set": "aaa", "prices": {"eur": "1.00"}, "legalities": {"modern": "legal"}},
+         {"id": "s2", "name": "Bolt", "set": "dig", "digital": True, "prices": {}, "legalities": {}},
+         {"id": "s3", "name": "Shock", "set": "bbb", "prices": {"eur": "1.00"}, "legalities": {}}]
+with open(bulk, "w") as f:
+    f.write("\n".join(json.dumps(c) for c in cards))  # mtime = today, so no download
+scryfall.upcoming_sets = lambda t: []
+ct.magic_expansions = lambda: [{"id": 1, "code": "aaa", "name": "A"}, {"id": 2, "code": "bbb", "name": "B"}]
+ct.single_card_category_id = lambda: 9
+ct.blueprints = lambda e: [{"id": 10 * e, "category_id": 9, "name": ["", "Bolt", "Shock"][e], "scryfall_id": {1: "s1", 2: "s3"}[e]}]
+qty, fail, gone = {1: 10, 2: 10}, {"x": None}, {"x": None}
+
+
+def prods(e):
+    if fail["x"] == e:
+        raise ValueError("boom")
+    if gone["x"] == e:
+        return {}
+    return {str(10 * e): [{"id": 100 * e, "quantity": qty[e], "price": {"cents": 100}, "user": {"can_sell_via_hub": True},
+                           "properties_hash": {"mtg_language": "en", "condition": "Near Mint", "mtg_foil": False}}]}
+
+
+ct.products = prods
+args = ["--state", st, "--out", out, "--bulk", bulk]
+hist = lambda: json.load(gzip.open(st + "/history.json.gz", "rt"))
+snap = lambda: [r for r in csv.DictReader(gzip.open(st + "/snapshot.csv.gz", "rt"))]
+meta = lambda: json.load(open(out + "/meta.json"))
+
+collect.main(args)  # (a) first run
+h = hist()
+assert h["10:n"] == [[h["10:n"][0][0], 100, 100, 10, 0]] and h["20:n"][0][4] == 0
+assert json.load(open(st + "/events.json")) == [] and json.load(open(out + "/events.json"))["events"] == []
+names = json.load(gzip.open(st + "/names.json.gz", "rt"))
+assert names["Bolt"]["sets"] == ["aaa"]  # digital printing is not a reprint
+assert json.load(open(out + "/radar.json"))[0]["sets"] in (["aaa"], ["bbb"])
+
+qty[1] = 6  # (b) same day, 4 sold; then 3 more sold: sales accumulate
+collect.main(args)
+assert hist()["10:n"][0][3:] == [6, 4], hist()["10:n"]
+qty[1] = 3
+collect.main(args)
+assert hist()["10:n"][0][3:] == [3, 7], hist()["10:n"]
+
+fail["x"] = 2  # (c) failing expansion keeps history and snapshot rows
+before = [r for r in snap() if r["exp_id"] == "2"]
+collect.main(args)
+assert meta()["expansions_failed"] == 1
+assert [r for r in snap() if r["exp_id"] == "2"] == before and "20:n" in hist()
+
+fail["x"], gone["x"] = None, 2  # (d) sold out: stock-0 row, sales = estimate_sales(prev, {})
+collect.main(args)
+row = hist()["20:n"]
+assert len(row) == 1 and row[0][1] is None and row[0][3] == 0 and row[0][4] == 5  # vanished listing counts 0.5, row
+radar = json.load(open(out + "/radar.json"))
+assert all(r["name"] != "Shock" for r in radar)
+
+for v in hist().values():  # (e) no duplicate dates
+    assert len({x[0] for x in v}) == len(v)
+print("ok")

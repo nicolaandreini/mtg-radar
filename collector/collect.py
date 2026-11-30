@@ -52,7 +52,8 @@ def scryfall_index(bulk):
         pr = c.get("prices") or {}
         idx[c["id"]] = (_cents(pr.get("eur")), _cents(pr.get("eur_foil")))
         n = names.setdefault(c["name"], {"leg": c.get("legalities") or {}, "sets": set()})
-        n["sets"].add(c["set"])
+        if not c.get("digital"):  # Arena/MTGO-only printings are not reprints
+            n["sets"].add(c["set"])
     for n in names.values():
         n["sets"] = sorted(n["sets"])
     return idx, names
@@ -150,9 +151,10 @@ def main(argv=None):
             ok_ids.add(exp["id"])
 
     # sales vs previous snapshot (none -> all 0)
-    prev_by = defaultdict(dict)
-    for pid, vk, q, _ in prev_snap:
+    prev_by, prev_exp = defaultdict(dict), {}
+    for pid, vk, q, exp_id in prev_snap:
         prev_by[vk][pid] = q
+        prev_exp[vk] = exp_id
     cur_by = defaultdict(dict)
     for pid, vk, q, _ in snap:
         cur_by[vk][pid] = q
@@ -161,14 +163,23 @@ def main(argv=None):
     # failed/unfetched expansions keep their previous snapshot rows
     _write_snapshot(st("snapshot.csv.gz"), snap + [r for r in prev_snap if r[3] not in ok_ids])
 
-    # history: replace today's row, keep 365 days, record only price >= 30 or already tracked
+    # history: replace today's row (sales accumulate over same-day runs), keep 365 days,
+    # record only price >= 30 or already tracked
     cutoff = (now - timedelta(days=HIST_DAYS)).strftime("%Y-%m-%d")
+
+    def add_row(vk, price, cm, stock, sales):
+        old = history.get(vk, [])
+        sales += sum(x[4] for x in old if x[0] == today)
+        history[vk] = [x for x in old if x[0] != today] + [[today, price, cm, stock, sales]]
+
     for r in recs:
-        if r["vk"] not in history and not (r["price"] is not None and r["price"] >= MIN_CENTS):
-            continue
-        rows = [x for x in history.get(r["vk"], []) if x[0] != today and x[0] >= cutoff]
-        rows.append([today, r["price"], r["cm"], r["stock"], r["sales"]])
-        history[r["vk"]] = rows
+        if r["vk"] in history or (r["price"] is not None and r["price"] >= MIN_CENTS):
+            add_row(r["vk"], r["price"], r["cm"], r["stock"], r["sales"])
+    # sold out: in the previous snapshot of an expansion fetched OK, no listings today
+    for vk, pids in prev_by.items():
+        if vk in history and vk not in cur_by and prev_exp[vk] in ok_ids:
+            add_row(vk, None, history[vk][-1][2], 0, logic.estimate_sales(pids, {}))
+    history = {k: v for k, v in ((k, [x for x in v if x[0] >= cutoff]) for k, v in history.items()) if v}
     _write(st("history.json.gz"), _dump(history), gz=True)
 
     # events
@@ -200,7 +211,7 @@ def main(argv=None):
         stock = sum(v["stock"] for v in g)
         gid = f"{cheap['name']}|{'f' if cheap['foil'] else 'n'}|{min(v['bp'] for v in g)}"
         shard = shard_of(cheap["name"])
-        radar.append({"gid": gid, "name": cheap["name"], "foil": cheap["foil"], "sets": [v["set"] for v in g],
+        radar.append({"gid": gid, "name": cheap["name"], "foil": cheap["foil"], "sets": list(dict.fromkeys(v["set"] for v in g)),
                       "bp": cheap["bp"], "sf": cheap["sf"], "price": cheap["price"], "cm": cheap["cm"],
                       "stock": stock, "stock_zero": sum(v["stock_zero"] for v in g),
                       "sales7": sales7,
