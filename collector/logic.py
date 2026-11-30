@@ -126,3 +126,30 @@ def risk_score(series, events, today):
     s_event = 1 if types & {"unban", "legal"} else -1 if "reprint" in types else 0
     s = {"cover": s_cover, "drop": s_drop, "accel": s_accel, "gap": s_gap, "event": s_event}
     return round(max(0, min(100, sum(WEIGHTS[k] * s[k] for k in WEIGHTS))))
+
+
+TRACKED_FORMATS = ["standard", "pioneer", "modern", "legacy", "vintage", "pauper", "commander", "premodern"]
+
+
+def diff_events(prev, curr, today):
+    if not prev:
+        return []
+    out = []
+    for name, c in curr.items():
+        if name not in prev:
+            continue
+        p = prev[name]
+        for fmt in TRACKED_FORMATS:
+            old, new = p["leg"].get(fmt, "not_legal"), c["leg"].get(fmt, "not_legal")
+            if old in ("legal", "restricted") and new == "banned":
+                t = "ban"
+            elif old == "banned" and new in ("legal", "restricted"):
+                t = "unban"
+            elif old == "not_legal" and new == "legal":
+                t = "legal"
+            else:
+                continue
+            out.append({"date": today, "type": t, "name": name, "format": fmt})
+        for code in set(c["sets"]) - set(p["sets"]):
+            out.append({"date": today, "type": "reprint", "name": name, "set": code})
+    return sorted(out, key=lambda e: (e["type"], e["name"], e.get("format") or e.get("set")))

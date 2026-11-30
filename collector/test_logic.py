@@ -71,6 +71,27 @@ def test_risk():
     assert risk_score(hot, [{"date": "2026-01-05", "type": "unban"}], "2026-01-10") > r
 
 
+def C(leg=None, sets=()):
+    return {"leg": leg or {}, "sets": list(sets)}
+
+
+def test_diff_events():
+    T = "2026-01-10"
+    ev = lambda p, c: [(e["type"], e["name"], e.get("format"), e.get("set")) for e in diff_events(p, c, T)]
+    assert diff_events({}, {"A": C({"modern": "banned"})}, T) == []
+    assert diff_events({"A": C({"modern": "legal"})}, {"A": C({"modern": "banned"})}, T) == [
+        {"date": T, "type": "ban", "name": "A", "format": "modern"}]
+    assert ev({"A": C({"vintage": "restricted"})}, {"A": C({"vintage": "banned"})}) == [("ban", "A", "vintage", None)]
+    assert ev({"A": C({"legacy": "banned"})}, {"A": C({"legacy": "legal"})}) == [("unban", "A", "legacy", None)]
+    assert ev({"A": C({"vintage": "banned"})}, {"A": C({"vintage": "restricted"})}) == [("unban", "A", "vintage", None)]
+    assert ev({"A": C({"pioneer": "not_legal"})}, {"A": C({"pioneer": "legal"})}) == [("legal", "A", "pioneer", None)]
+    assert ev({"A": C({})}, {"A": C({"pioneer": "legal"})}) == [("legal", "A", "pioneer", None)]
+    assert ev({"A": C({"alchemy": "legal"})}, {"A": C({"alchemy": "banned"})}) == []
+    assert ev({"A": C({"modern": "legal"})}, {"A": C({"modern": "legal"})}) == []
+    assert ev({"A": C(sets=["x"])}, {"A": C(sets=["x", "y"])}) == [("reprint", "A", None, "y")]
+    assert ev({"A": C()}, {"A": C(), "B": C({"modern": "banned"}, ["z"])}) == []
+
+
 if __name__ == "__main__":
     test_ref_price()
     test_threshold()
@@ -79,4 +100,5 @@ if __name__ == "__main__":
     test_group_variants()
     test_group_series()
     test_risk()
+    test_diff_events()
     print("ok")
