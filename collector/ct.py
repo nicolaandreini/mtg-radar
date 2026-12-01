@@ -73,4 +73,10 @@ def blueprints(exp_id):
 
 
 def products(exp_id):
+    """Per-expansion feed: a cached copy that lags (sold listings stay for hours)."""
     return get("/marketplace/products", expansion_id=exp_id)
+
+
+def blueprint_products(bp):
+    """Per-card feed: live."""
+    return get("/marketplace/products", blueprint_id=bp)

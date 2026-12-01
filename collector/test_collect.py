@@ -15,6 +15,13 @@ import cardmarket
 import ct
 import scryfall
 
+
+def _offline(bp):  # live rechecks: off unless a section stubs them
+    raise RuntimeError("offline")
+
+
+ct.blueprint_products = _offline
+
 D = tempfile.mkdtemp()
 bulk, st, out = D + "/bulk.json", D + "/st", D + "/out"
 cards = [{"id": "s1", "name": "Bolt", "set": "aaa", "prices": {"eur": "1.00"}, "legalities": {"modern": "legal"}},
@@ -183,6 +190,13 @@ ct.products = lambda e: {"10": [Z(9, 300, 9, mtg_language="en", condition="Near 
 collect.main(args)
 nw = json.load(open(out + "/new.json"))
 assert [(d["name"], d["product_id"]) for d in nw] == [("Bolt", 9)] and nw[0]["first"], nw
+# live recheck: the per-expansion feed still lists pid 9, the live per-card read does not (sold) -> no deal, and it is counted
+ct.blueprint_products = lambda bp: {"10": [Z(2, 1000, 1, mtg_language="en", condition="Near Mint"),
+                                           Z(5, 1100, 9, mtg_language="en", condition="Near Mint")]}
+collect.main(args)
+assert json.load(open(out + "/deals.json")) == [] and json.load(open(out + "/new.json")) == []
+assert json.load(open(out + "/meta.json"))["rechecked"] == [1, 1]
+ct.blueprint_products = _offline
 # (j) Cardmarket reference: avg7 from any id beats a trend-only id; trend only when no id has avg7
 cmk = {1: (None, None, 100, None, 300, None), 2: (250, None, 180, None, 260, None)}
 assert collect.cm_prices({"card_market_ids": [1, 2]}, False, cmk) == (250, 180)

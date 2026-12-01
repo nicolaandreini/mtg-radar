@@ -5,6 +5,7 @@ import gzip
 import json
 import os
 import sys
+import time
 import zlib
 from collections import defaultdict
 from concurrent.futures import ThreadPoolExecutor
@@ -95,6 +96,48 @@ def cm_prices(b, foil, cmk):
     return None, None
 
 
+def deal_sets(ls, cm):
+    """({(lang profile, cond profile): deal}, same for the under-2-euro page) for one card variant's listings.
+    No Cardmarket price = no way to tell a placeholder next price (e.g. 99.999 euro) from a real one: no deal."""
+    if not cm:
+        return {}, {}
+    profs = logic.lang_profiles(ls)
+    pick = lambda **k: {(kl, kc): d for kl, langs in profs.items() for kc, conds in logic.COND_PROFILES.items()
+                        if (d := logic.find_deal(ls, langs, cm, conds=conds, **k))}
+    return pick(), pick(**logic.CHEAP)
+
+
+RECHECK_S = 900  # live rechecks per run, in seconds (~8 cards/s): the rest keeps the per-expansion data
+
+
+def recheck(recs, budget=RECHECK_S):
+    """The per-expansion feed lags, so a sold listing can still look like a deal: every card with a deal is re-read live
+    (one call per card), English+Italian first, then all languages, best discount first, until the time budget runs out.
+    Returns [rechecked, cards with deals]."""
+    by_bp, score = defaultdict(list), {}
+    for r in recs:
+        ds = list(r["deals"].items()) + list(r["cheap"].items())
+        if ds:
+            by_bp[r["bp"]].append(r)
+            score[r["bp"]] = max([score.get(r["bp"], (False, False, 0))] + [(kl == "en+it", kl == "all", d["discount"]) for (kl, _), d in ds])
+    end = time.monotonic() + budget
+
+    def one(bp):
+        if time.monotonic() > end:
+            return False
+        try:
+            live = ct.blueprint_products(bp).get(str(bp), [])
+        except Exception:  # never log the error text: it could carry request details
+            return False
+        for r in by_bp[bp]:
+            r["deals"], r["cheap"] = deal_sets([p for p in live if _foil(p) == r["foil"]], r["cm"])
+        return True
+
+    with ThreadPoolExecutor(max_workers=4) as pool:
+        done = sum(pool.map(one, sorted(by_bp, key=score.get, reverse=True)))
+    return [done, len(by_bp)]
+
+
 def fetch_expansion(exp, cat, idx, tracked=frozenset(), cmk=None, watch_pids=frozenset()):
     """Returns (variant records, snapshot rows, {pid: price} for watch_pids). Raw payloads never leave this function.
     Tracked variants with no listings today get a sold-out record (price None, stock 0)."""
@@ -120,11 +163,7 @@ def fetch_expansion(exp, cat, idx, tracked=frozenset(), cmk=None, watch_pids=fro
         # Cardmarket 7-day average (price guide by idProduct); Scryfall trend only as fallback
         cm, cm_low = cm_prices(b, foil, cmk)
         cm = cm or idx.get(sf, (None, None))[1 if foil else 0]
-        # no Cardmarket price = no way to tell a placeholder next price (e.g. 99.999 €) from a real one: no deal
-        deals = {(kl, kc): d for kl, langs in logic.lang_profiles(ls).items() for kc, conds in logic.COND_PROFILES.items()
-                 if (d := logic.find_deal(ls, langs, cm, conds=conds))} if cm else {}
-        cheap = {(kl, kc): d for kl, langs in logic.lang_profiles(ls).items() for kc, conds in logic.COND_PROFILES.items()
-                 if (d := logic.find_deal(ls, langs, cm, conds=conds, **logic.CHEAP))} if cm else {}
+        deals, cheap = deal_sets(ls, cm)
         recs.append({"vk": vk, "bp": bp, "name": b["name"], "sf": sf, "foil": foil, "set": exp["code"], "exp": exp["id"],
                      "set_name": exp["name"], "price": logic.ref_price(ls, cm), "cm": cm, "cm_low": cm_low,
                      "stock": sum(p["quantity"] for p in ls),
@@ -311,6 +350,8 @@ def main(argv=None):
             ok_ids.add(exp["id"])
     if failed > max(10, len(exps) // 20):  # before any state write: keep yesterday's data rather than publish a hollow run
         sys.exit(f"too many failed expansions: {failed}/{len(exps)}")
+    rechecked = recheck(recs)
+    print(f"live recheck: {rechecked[0]}/{rechecked[1]} cards with deals")
 
     # sales vs previous snapshot (none -> all 0)
     prev_by = defaultdict(dict)
@@ -438,7 +479,8 @@ def main(argv=None):
     _write(out("events.json"), _dump({"events": events, "upcoming": upcoming}))
     _write(out("meta.json"), _dump({"updated": now.strftime("%Y-%m-%dT%H:%M:%SZ"),
                                     "expansions_ok": len(ok_ids), "expansions_failed": failed,
-                                    "variants": len(recs), "deals": sum(d["prof"] == "all" and d["pc"] == "nm-sp-mp" for d in deals)}))
+                                    "variants": len(recs), "deals": sum(d["prof"] == "all" and d["pc"] == "nm-sp-mp" for d in deals),
+                                    "rechecked": rechecked}))
     week = update_deal_log(deal_log, deals, prices, ok_ids, now)
     _write(st("deal_log.json"), _dump(deal_log))
     _write(out("week.json"), _dump(week))
