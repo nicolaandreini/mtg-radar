@@ -1,7 +1,6 @@
 name: collect
 on:
-  schedule:
-    - cron: "17 * * * *"
+  # avvio orario: Cloudflare Worker in worker/ (il cron di GitHub saltava le esecuzioni)
   workflow_dispatch:
   push:
     branches: [main]

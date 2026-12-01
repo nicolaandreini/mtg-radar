@@ -14,7 +14,7 @@ Documento per riprendere il progetto e fare modifiche. Il progetto completo è i
 | Esecuzioni | tab *Actions* del repo, workflow `collect` |
 
 ## Come funziona
-1. **GitHub Actions** (`.github/workflows/collect.yml`) gira ogni ora (al minuto 17, perché GitHub salta spesso i cron al minuto 0; il file Scryfall è in cache e si scarica una volta al giorno), oppure a mano: *Actions → collect → Run workflow*, o da terminale `gh workflow run collect.yml`.
+1. **Avvio ogni ora: Cloudflare Worker** `mtg-radar-cron` (cartella `worker/`) che al minuto 17 UTC chiama l'API `workflow_dispatch` e lancia `.github/workflows/collect.yml` su GitHub Actions; funziona anche a PC spento. Il cron interno di GitHub è stato tolto perché saltava le esecuzioni per ore. Si può lanciare anche a mano: *Actions → collect → Run workflow*, o `gh workflow run collect.yml`. Il file Scryfall è in cache e si scarica una volta al giorno.
 2. Ripristina lo stato dal branch `data` e lo snapshot dalla cache, poi lancia i test offline.
 3. `collector/collect.py` scarica le offerte di tutti gli 802 set Magic da CardTrader (in circa 9 minuti) e il file giornaliero di Scryfall (prezzi Cardmarket, legalità, stampe). Calcola offerte, storico, gruppi, rischio ed eventi.
 4. Pubblica lo stato sul branch `data` e salva lo snapshot in cache.
@@ -129,10 +129,12 @@ Un push su `main` non raccoglie dati: ripubblica solo il sito con i dati esisten
   ```
 - **Cambiare il token**: `gh secret set CARDTRADER_TOKEN -R nicolaandreini/mtg-radar`, poi incolla il token.
 - **Lanciare una raccolta subito (aggiornamento manuale)**: `scripts/aggiorna.sh`. Lancia la raccolta (o segue quella già in corso), aspetta la fine (15-20 minuti) e controlla che il sito online abbia i dati nuovi. In Claude Code basta chiedere "aggiorna il sito" (skill `aggiorna-mtg-radar`).
-- **Cron di GitHub**: dal 30/11 GitHub non ha mai lanciato le esecuzioni pianificate (`gh run list -w collect --event schedule` è vuoto), anche con impostazioni corrette. Il 01/12 il cron è stato riscritto in forma a blocchi e alle 09:23 UTC è partita la prima esecuzione pianificata. Se torna muto (controlla con il comando sopra), serve un avvio esterno (vedi sotto, "Alternative al cron di GitHub").
+- **Timer Cloudflare** (`worker/`): token GitHub fine-grained (solo repo mtg-radar, Actions read/write) salvato come secret `GH_TOKEN` del Worker. Pubblicare modifiche: `cd worker && npx wrangler@4 deploy` (serve `npx wrangler@4 login`). Log in diretta: `npx wrangler@4 tail mtg-radar-cron`. Se il sito smette di aggiornarsi ogni ora, la causa più probabile è il token scaduto: rigeneralo su GitHub (*Settings → Developer settings → Fine-grained tokens → mtg-radar-cron → Regenerate*) e incollalo su Cloudflare (*Workers & Pages → mtg-radar-cron → Settings → Variables and Secrets → GH_TOKEN*).
+- **Storia del cron di GitHub**: dal 30/11 non è quasi mai partito (una sola esecuzione, il 01/12 alle 09:23, poi di nuovo silenzio per ore); dal 01/12 l'avvio orario è passato al Worker Cloudflare.
 - **Vedere se un giro è fallito**: `gh run list -w collect`, poi `gh run view <id> --log-failed`.
 
 ## Alternative al cron di GitHub
+Scelta fatta il 01/12: Cloudflare Worker (token cifrato, codice nel repo). Le altre restano come riserva.
 - **Avvio esterno del workflow** (consigliata): un servizio a orario fisso chiama l'API `workflow_dispatch` di GitHub con un token che ha solo il permesso Actions sul repo. Il resto (raccolta, Pages) non cambia. Esempi: un Cloudflare Worker con Cron Trigger (gratuito e puntuale) o cron-job.org.
 - **Attività pianificata di Claude** (`/schedule`): un agente nel cloud lancia `gh workflow run` a orario fisso. Comodo, ma ogni esecuzione consuma utilizzo di Claude.
 - **Cron sul PC** (WSL o Windows Utilità di pianificazione): gratis, ma solo quando il PC è acceso.
