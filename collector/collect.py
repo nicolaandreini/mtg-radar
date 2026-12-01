@@ -17,6 +17,9 @@ import notify
 import scryfall
 
 MIN_CENTS = 30
+# CardTrader sealed categories: booster boxes, boosters, complete sets, starter decks, theme/extra boxes, boxed sets,
+# precons, bundles/fat packs, prerelease packs, tins (accessories excluded)
+SEALED_CATS = {4, 5, 6, 7, 10, 13, 17, 23, 24, 271}
 HIST_DAYS = 365
 EVENT_DAYS = 90
 SITE_DAYS = 120  # per-group series kept in the site shards
@@ -92,12 +95,16 @@ def cm_prices(b, foil, cmk):
 def fetch_expansion(exp, cat, idx, tracked=frozenset(), cmk=None, watch_pids=frozenset()):
     """Returns (variant records, snapshot rows, {pid: price} for watch_pids). Raw payloads never leave this function.
     Tracked variants with no listings today get a sold-out record (price None, stock 0)."""
-    bps = {b["id"]: b for b in ct.blueprints(exp["id"]) if b.get("category_id") == cat}
-    by = defaultdict(list)
+    all_bps = ct.blueprints(exp["id"])
+    bps = {b["id"]: b for b in all_bps if b.get("category_id") == cat}
+    sealed_bps = {b["id"]: b for b in all_bps if b.get("category_id") in SEALED_CATS}
+    by, sealed_ls = defaultdict(list), {}
     for key, listings in ct.products(exp["id"]).items():
         if int(key) in bps:
             for p in listings:
                 by[(int(key), _foil(p))].append(p)
+        elif int(key) in sealed_bps:
+            sealed_ls[int(key)] = listings
     for bp in bps:
         for foil in (False, True):
             if f"{bp}:{'f' if foil else 'n'}" in tracked:
@@ -120,7 +127,17 @@ def fetch_expansion(exp, cat, idx, tracked=frozenset(), cmk=None, watch_pids=fro
                      "deals": deals})
         snap += [(p["id"], vk, p["quantity"], exp["id"]) for p in ls]
         prices.update((p["id"], p["price"]["cents"]) for p in ls if p["id"] in watch_pids)
-    return recs, snap, prices
+    sealed = []
+    for bp, ls in sealed_ls.items():
+        b = sealed_bps[bp]
+        cm, cm_low = cm_prices(b, False, cmk)
+        if not cm:  # same rule as cards: no Cardmarket price, no deal
+            continue
+        sealed += [{"bp": bp, "name": b["name"], "set": exp["code"], "set_name": exp["name"], "cat": b["category_id"],
+                    "img": b.get("image_url"), "cm": cm, "cm_low": cm_low, "prof": kl, **d}
+                   for kl, langs in logic.lang_profiles(ls).items()
+                   if (d := logic.find_deal(ls, langs, cm, min_copies=logic.MIN_COPIES_SEALED))]
+    return recs, snap, prices, sealed
 
 
 def _read_snapshot(path):
@@ -276,7 +293,7 @@ def main(argv=None):
     with ThreadPoolExecutor(max_workers=3) as pool:
         results = list(pool.map(work, exps))
 
-    recs, snap, prices, ok_ids, failed = [], [], {}, set(), 0
+    recs, snap, prices, sealed, ok_ids, failed = [], [], {}, [], set(), 0
     for exp, res in results:
         if res is None:
             failed += 1
@@ -284,6 +301,7 @@ def main(argv=None):
             recs += res[0]
             snap += res[1]
             prices.update(res[2])
+            sealed += res[3]
             ok_ids.add(exp["id"])
     if failed > max(10, len(exps) // 20):  # before any state write: keep yesterday's data rather than publish a hollow run
         sys.exit(f"too many failed expansions: {failed}/{len(exps)}")
@@ -395,6 +413,7 @@ def main(argv=None):
     _write(out("radar.json"), _dump({"cols": RADAR_COLS, "rows": [[r.get(c) for c in RADAR_COLS] for r in radar]}))
     _write(out("deals.json"), _dump(deals))
     _write(out("hot.json"), _dump(logic.hot_pick(deals, curr_names)))
+    _write(out("sealed.json"), _dump(sorted(sealed, key=lambda d: -d["saving"])))
     _write(out("events.json"), _dump({"events": events, "upcoming": upcoming}))
     _write(out("meta.json"), _dump({"updated": now.strftime("%Y-%m-%dT%H:%M:%SZ"),
                                     "expansions_ok": len(ok_ids), "expansions_failed": failed,

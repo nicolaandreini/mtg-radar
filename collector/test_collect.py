@@ -155,15 +155,25 @@ st, out = D + "/st3", D + "/out3"
 args = ["--state", st, "--out", out, "--bulk", bulk]
 cardmarket.price_index = lambda: {77: (600, None, 180, None), 88: (5000, None, 4500, None)}
 ct.magic_expansions = lambda: [{"id": 1, "code": "aaa", "name": "A"}]
-ct.blueprints = lambda e: [{"id": 10, "category_id": 9, "name": "Bolt", "scryfall_id": "s1", "card_market_ids": [77]}]
+ct.blueprints = lambda e: [{"id": 10, "category_id": 9, "name": "Bolt", "scryfall_id": "s1", "card_market_ids": [77]},
+                          {"id": 11, "category_id": 4, "name": "A Box", "scryfall_id": None, "card_market_ids": [88],
+                           "image_url": "https://x/box.jpg"},
+                          {"id": 12, "category_id": 19, "name": "A Playmat", "scryfall_id": None, "card_market_ids": [88]}]
 Z = lambda pid, cents, q=1, **ph: {"id": pid, "quantity": q, "price": {"cents": cents}, "user": {"can_sell_via_hub": True},
                                    "properties_hash": ph}
 ct.products = lambda e: {"10": [Z(1, 300, 9, mtg_language="en", condition="Near Mint"),
-                                Z(2, 1000, 1, mtg_language="en", condition="Near Mint")]}
+                                Z(2, 1000, 1, mtg_language="en", condition="Near Mint")],
+                         "11": [Z(3, 3000, 1, mtg_language="en"), Z(4, 6000, 1, mtg_language="en"), Z(5, 6100, 1)],
+                         "12": [Z(6, 3000, 1), Z(7, 6000, 1), Z(8, 6100, 1)]}
 collect.main(args)
 deals = json.load(open(out + "/deals.json"))
 assert deals and all(d["cm_low"] == 180 for d in deals), deals
 assert [d["name"] for d in json.load(open(out + "/hot.json"))] == ["Bolt"]  # NM, 3 < 6 euro avg7, legal in modern
+s = json.load(open(out + "/sealed.json"))
+assert any(x["name"] == "A Box" and x["prof"] == "all" and x["price"] == 3000 and x["cat"] == 4 and x["img"] and x["cm_low"] == 4500
+           and x["qty"] == 1 for x in s), s
+assert all(x["name"] != "A Playmat" for x in s)  # accessories are not sealed products
+assert {g["name"] for g in load_radar()} == {"Bolt"} and not any(k.startswith(("11:", "12:")) for k in hist())
 print("ok")
 
 # ---- Telegram bot: commands and alerts (pure functions, no network) ----

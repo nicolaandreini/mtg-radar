@@ -50,6 +50,7 @@ def deal_threshold(price_eur):
 
 
 MIN_COPIES = 10   # Zero copies in the compared pool: thin pools make random prices look like deals
+MIN_COPIES_SEALED = 3  # sealed products have far fewer copies listed
 OUTLIER = 3       # next price above OUTLIER x Cardmarket avg7 = placeholder price, not a real comparison
 
 
