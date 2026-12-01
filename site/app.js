@@ -134,7 +134,7 @@ const tgText = (d) => [withRef("https://www.cardtrader.com/en/cards/" + d.bp),
   `Prezzo: ${e2(d.price)}` + (d.qty ? ` > ${d.qty} ${d.qty === 1 ? "copia" : "copie"}` : ""),
   `Prossima offerta: ${e2(d.next_price)}`,
   d.cm && `Trend Cardmarket: ${e2(d.cm)}`,
-  `Lingua: ${(d.lang || "").toUpperCase()}`,
+  d.lang && `Lingua: ${d.lang.toUpperCase()}`,
   "foil" in d && `Foil: ${d.foil ? "SI" : "NO"}`,
   d.condition && `Condizione: ${COND[d.condition] || d.condition}`,
 ].filter(Boolean).join("\n");
@@ -158,15 +158,21 @@ const cmpBy = (k, dir) => (a, b) => {
 // "migliori": prima le offerte sotto o in linea con Cardmarket, poi sconto e risparmio più alti
 const bestCmp = (a, b) => cmOk(b) - cmOk(a) || b.discount - a.discount || b.saving - a.saving;
 const sortItems = (items, st) => [...items].sort(st.sort === "best" ? bestCmp : cmpBy(st.sort, st.dir));
-const ASC = new Set(["name", "set_name", "price", "next_price", "cat"]);
+const ASC = new Set(["name", "set_name", "price", "next_price"]);
 
 // intestazione ordinabile: cols = [[chiave di ordinamento | null, etichetta (o funzione che la crea), numerica?]]
-function sortHead(st, cols, onChange) {
-  return h("tr", {}, cols.map(([key, label, isNum]) => h("th", {
-    class: (key ? "sort" : "") + (isNum ? " num" : "") + (key && key === st.sort ? " on" : ""),
-    "aria-sort": key && key === st.sort ? (st.dir > 0 ? "ascending" : "descending") : null,
-    onclick: key && (() => { st.dir = st.sort === key ? -st.dir : (ASC.has(key) ? 1 : -1); st.sort = key; onChange(); }),
-  }, typeof label === "function" ? label() : label, key && key === st.sort ? (st.dir > 0 ? " ↑" : " ↓") : "")));
+// asc: chiavi che al primo clic ordinano in modo crescente. Le intestazioni si usano anche da tastiera (Tab, Invio/Spazio)
+function sortHead(st, cols, onChange, asc = ASC) {
+  return h("tr", {}, cols.map(([key, label, isNum]) => {
+    const go = () => { st.dir = st.sort === key ? -st.dir : (asc.has(key) ? 1 : -1); st.sort = key; onChange(); };
+    return h("th", {
+      class: (key ? "sort" : "") + (isNum ? " num" : "") + (key && key === st.sort ? " on" : ""),
+      "aria-sort": key && key === st.sort ? (st.dir > 0 ? "ascending" : "descending") : null,
+      tabindex: key ? 0 : null,
+      onclick: key && go,
+      onkeydown: key && ((e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); go(); } }),
+    }, typeof label === "function" ? label() : label, key && key === st.sort ? (st.dir > 0 ? " ↑" : " ↓") : "");
+  }));
 }
 
 // tabella a pagine: « Prec · Pagina N / M · Succ »
@@ -180,7 +186,8 @@ function pages(host, nav, items, render, per = 50) {
       h("span", {}, T("Pagina {p} / {n}", { p: num(p + 1), n: num(n) })),
       h("button", { type: "button", class: "btn sm ghost", disabled: p >= n - 1, onclick: () => { p++; show(true); } }, T("Succ »")));
     nav.hidden = n <= 1;
-    if (scroll) host.closest(".tablewrap")?.scrollIntoView({ block: "start" });
+    const wrap = host.closest(".tablewrap"); // torna all'inizio della tabella, sotto l'header fisso
+    if (scroll && wrap) window.scrollTo(0, wrap.getBoundingClientRect().top + window.scrollY - (document.querySelector(".top")?.offsetHeight || 0) - 10);
   };
   show(false);
 }
@@ -221,7 +228,7 @@ function hotTile(d) {
     h("div", { class: "art" }, img(d.sf, d.name, "normal"), h("span", { class: "off" }, "−" + Math.round(d.discount * 100) + "%")),
     h("div", { class: "nm" }, d.name),
     h("div", { class: "set" }, d.set_name, d.foil ? " · " + T("Foil") : ""),
-    h("div", { class: "p" }, h("b", {}, eur(d.price)), " ", h("s", { title: T("CM media 7 gg") }, eur(d.cm))));
+    h("div", { class: "p" }, h("b", {}, eur(d.price)), " ", h("s", { title: T("Riferimento Cardmarket (media 7 gg, o trend se manca)") }, eur(d.cm))));
 }
 // Hot right now: hot.json (scelte dal collector); se manca o è vuoto, niente striscia
 async function hotStrip() {
@@ -235,7 +242,7 @@ async function hotStrip() {
       h("div", { class: "arrows" },
         h("button", { type: "button", class: "arrow", "aria-label": T("Indietro"), onclick: () => go(-1) }, "«"),
         h("button", { type: "button", class: "arrow", "aria-label": T("Avanti"), onclick: () => go(1) }, "»"))),
-    h("p", { class: "muted small" }, T("Carte NM o SP da almeno 2 €, sotto la media Cardmarket a 7 giorni e giocate in almeno un formato. Una per carta, in inglese o italiano.")),
+    h("p", { class: "muted small" }, T("Carte NM o SP da almeno 2 €, al prezzo di riferimento Cardmarket o sotto, e giocate in almeno un formato. Una per carta, in inglese o italiano.")),
     strip);
 }
 
@@ -326,11 +333,15 @@ async function sealedPage() {
   const profs = [...new Set(all.map((d) => d.prof || "all"))].sort(sortLangs);
   if (!profs.includes(SL.lang)) SL.lang = profs[0];
   const body = h("tbody"), nav = h("p", { class: "pages" }), count = h("p", { class: "count" }), head = h("thead");
+  const sortSel = sel(SL, "sort", [["discount", T("Sconto")], ["saving", T("Risparmio €")], ["price", T("Prezzo")], ["next_price", T("Prossima offerta")],
+    ["cm", T("CM media 7 gg")], ["qty", T("Copie al min")], ["name", T("Nome")], ["set_name", T("Espansione")]],
+    () => { SL.dir = ASC.has(SL.sort) ? 1 : -1; update(); });
   const update = () => {
     const q = SL.q.trim().toLowerCase();
     const items = sortItems(all.filter((d) => (d.prof || "all") === SL.lang && (!q || d.name.toLowerCase().includes(q)) &&
       (!SL.cat || String(d.cat) === SL.cat) && (!SL.set || d.set === SL.set) && priceOk(SL, d.price) && (!SL.country || d.country === SL.country)), SL);
     count.textContent = T("{n} offerte", { n: num(items.length) });
+    sortSel.value = SL.sort;
     head.replaceChildren(sortHead(SL, SEALED_COLS, update));
     pages(body, nav, items, (s) => s.map(sealedRow));
     if (!items.length) body.replaceChildren(h("tr", {}, h("td", { colspan: SEALED_COLS.length, class: "muted" }, T("Nessuna offerta con questi filtri."))));
@@ -343,7 +354,8 @@ async function sealedPage() {
     field(T("Prezzo €"), h("span", { class: "pair" },
       inp(SL, "min", { type: "number", min: 0, step: "any", placeholder: "min" }, update), "–",
       inp(SL, "max", { type: "number", min: 0, step: "any", placeholder: "max" }, update))),
-    field(T("Paese venditore"), sel(SL, "country", [["", T("Tutti")], ...countries], update)));
+    field(T("Paese venditore"), sel(SL, "country", [["", T("Tutti")], ...countries], update)),
+    field(T("Ordina per"), sortSel));
   const page = h("section", {}, ...intro, bar, count,
     h("div", { class: "tablewrap" }, h("table", { class: "deals" }, head, body)), nav);
   update();
@@ -351,6 +363,7 @@ async function sealedPage() {
 }
 
 // ---------- radar ----------
+const RADAR_ASC = new Set(["name"]);
 const R = { q: "", set: "", foil: "", min: "", max: "", risk: "", fmt: "", fav: "", sort: "risk", dir: -1 };
 const FORMATS = ["standard", "pioneer", "modern", "legacy", "vintage", "pauper", "commander", "premodern"];
 const COLS = [
@@ -409,11 +422,7 @@ async function radarPage() {
         return (typeof x === "string" ? x.localeCompare(y) : x - y) * d;
       });
     count.textContent = T("{n} carte/versioni", { n: num(items.length) }) + (items.length !== all.length ? T(" su {n}", { n: num(all.length) }) : "");
-    head.replaceChildren(...COLS.map(([key, label, isNum]) => h("th", {
-      class: (key ? "sort" : "") + (isNum ? " num" : "") + (key === k ? " on" : ""),
-      "aria-sort": key === k ? (d > 0 ? "ascending" : "descending") : null,
-      onclick: key && (() => { R.dir = R.sort === key ? -R.dir : (key === "name" ? 1 : -1); R.sort = key; update(); }),
-    }, label + (key === k ? (d > 0 ? " ↑" : " ↓") : ""))));
+    head.replaceChildren(...sortHead(R, COLS, update, RADAR_ASC).children);
     pager(body, more, items, (s) => body.append(...s.map(radarRow)));
     if (!items.length) { body.replaceChildren(h("tr", {}, h("td", { colspan: COLS.length, class: "muted" }, T("Nessuna carta con questi filtri.")))); more.hidden = true; }
   };
@@ -811,6 +820,8 @@ async function footer() {
 
 // testi statici di index.html e cambio lingua
 document.documentElement.lang = LANG_UI;
+document.title = T("MTG Radar — Offerte CardTrader Zero e spike di prezzo");
+document.querySelector('meta[name="description"]')?.setAttribute("content", T("Offerte CardTrader Zero sotto prezzo e radar degli spike di prezzo per le carte Magic."));
 document.querySelectorAll("[data-t]").forEach((e) => (e.textContent = T(e.dataset.t)));
 document.querySelectorAll("[data-t-aria]").forEach((e) => e.setAttribute("aria-label", T(e.dataset.tAria)));
 document.querySelectorAll("#langsw button").forEach((b) => {

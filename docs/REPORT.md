@@ -114,7 +114,7 @@ Un push su `main` non raccoglie dati: ripubblica solo il sito con i dati esisten
 - Ristampe "rumorose": The List, Secret Lair e promo contano come ristampe.
 - Il coefficiente 0,5 per le offerte sparite e i pesi del rischio sono euristici: da ricalibrare dopo 1–2 mesi di dati.
 - GitHub disattiva i workflow pianificati dei repo pubblici dopo 60 giorni senza attività sul repo. Se il footer segnala dati vecchi, riattivalo dalla tab *Actions*.
-- Rifiniture del sito ancora da fare: ordinamento delle colonne da tastiera, favicon, asse date `gg/mm` ambiguo oltre i 30 giorni.
+- Rifiniture del sito ancora da fare: favicon, asse date `gg/mm` ambiguo oltre i 30 giorni. (Le intestazioni ordinabili ora funzionano anche da tastiera: Tab, poi Invio o Spazio.)
 - Idee non ancora fatte: watchlist, avvisi Telegram/email, storico Cardmarket dei 90 giorni precedenti (MTGJSON).
 
 ## Come fare modifiche

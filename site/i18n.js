@@ -65,7 +65,6 @@ const EN = {
   "Rispetto a Cardmarket": "Versus Cardmarket",
   "Sotto o in linea (≤ +5%)": "Below or in line (≤ +5%)",
   "Sconto ≥ %": "Discount ≥ %",
-  "Ordina elenco per": "Sort list by",
   "Sconto": "Discount",
   "Risparmio €": "Saving €",
   "Margine su CM": "Margin on CM",
@@ -101,24 +100,14 @@ const EN = {
   "sotto Cardmarket": "below Cardmarket",
   "⚠ condizione peggiore": "⚠ worse condition",
   "L'offerta più economica è in condizione peggiore della seconda": "The cheapest listing is in worse condition than the next one",
-  "Risparmi": "You save",
   "2° prezzo": "2nd price",
-  "Condizione": "Condition",
-  "Copie Zero": "Zero copies",
   "CM media 7 gg": "CM 7-day avg",
   "Compra →": "Buy →",
   "Copia testo": "Copy text",
   "Copiato ✓": "Copied ✓",
   "Copia il testo da incollare su Telegram": "Copy the text to paste on Telegram",
   "Copia il testo:": "Copy the text:",
-  "2ª": "2nd",
-  "{c} (2ª offerta: {n})": "{c} (2nd listing: {n})",
-  "Le 10 migliori offerte": "Top 10 deals",
-  "Lo sconto più alto sulla seconda offerta Zero, solo tra le offerte sotto o in linea con la media Cardmarket a 7 giorni (al massimo +5%).":
-    "The biggest discount on the next Zero listing, only among deals below or in line with the Cardmarket 7-day average (at most +5%).",
-  "Tutte le altre offerte": "All other deals",
   "Carta": "Card",
-  "Margine CM": "CM margin",
 
   // radar
   "Rischio": "Risk",
@@ -227,8 +216,6 @@ const EN = {
   "Hot right now": "Hot right now",
   "Indietro": "Back",
   "Avanti": "Forward",
-  "Carte NM o SP da almeno 2 €, sotto la media Cardmarket a 7 giorni e giocate in almeno un formato. Una per carta, in inglese o italiano.":
-    "NM or SP cards from €2, below the Cardmarket 7-day average and played in at least one format. One per card, in English or Italian.",
   "Espansione": "Expansion",
   "Min": "Min",
   "Prossima": "Next best",
@@ -272,4 +259,10 @@ const EN = {
     "Boosters, boxes, bundles, decks and prerelease packs on CardTrader Zero much cheaper than the next Zero listing, with at least 3 Zero copies available.",
   "Nessuna offerta sui sigillati al momento.": "No sealed deals right now.",
   "Cerca prodotto…": "Search product…",
+  // rifiniture
+  "MTG Radar — Offerte CardTrader Zero e spike di prezzo": "MTG Radar — CardTrader Zero deals and price spikes",
+  "Offerte CardTrader Zero sotto prezzo e radar degli spike di prezzo per le carte Magic.": "Underpriced CardTrader Zero deals and a price-spike radar for Magic cards.",
+  "Carte NM o SP da almeno 2 €, al prezzo di riferimento Cardmarket o sotto, e giocate in almeno un formato. Una per carta, in inglese o italiano.":
+    "NM or SP cards from €2, at or below the Cardmarket reference price, and played in at least one format. One per card, in English or Italian.",
+  "Riferimento Cardmarket (media 7 gg, o trend se manca)": "Cardmarket reference (7-day average, or trend if missing)",
 };
