@@ -25,7 +25,7 @@ main { flex: 1; width: 100%; padding-top: 24px; padding-bottom: 48px; }
 a { color: var(--accent-ink); text-decoration: none; }
 a:hover { text-decoration: underline; }
 :focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; border-radius: 6px; }
-.wrap { max-width: 1200px; margin: 0 auto; padding: 0 20px; }
+.wrap { max-width: 1440px; margin: 0 auto; padding: 0 20px; }
 .muted { color: var(--ink2); }
 h1 { font-size: 1.6rem; margin: 0 0 4px; letter-spacing: -.01em; }
 h2 { font-size: 1.1rem; margin: 32px 0 12px; }
@@ -57,25 +57,16 @@ input[type=search] { width: 200px; }
 .more { text-align: center; margin: 28px 0 0; }
 .count { color: var(--ink2); margin: 0 0 14px; }
 
-/* deal cards */
-.grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); gap: 18px; }
-.card { display: flex; flex-direction: column; background: #fff; border: 1px solid var(--line); border-radius: var(--r); box-shadow: var(--shadow); overflow: hidden; transition: box-shadow .15s, transform .15s; }
-.card:hover { box-shadow: 0 2px 4px rgba(11,11,11,.06), 0 10px 28px rgba(11,11,11,.09); transform: translateY(-1px); }
 .art { position: relative; background: var(--soft); aspect-ratio: 488 / 680; }
 .art img { width: 100%; height: 100%; object-fit: cover; display: block; }
 .art .off { position: absolute; top: 10px; right: 10px; background: var(--accent-ink); color: #fff; font-weight: 700; padding: 4px 10px; border-radius: 999px; box-shadow: 0 2px 6px rgba(0,0,0,.2); }
-.body { padding: 14px 16px 16px; display: flex; flex-direction: column; gap: 8px; flex: 1; }
 .name { font-weight: 650; font-size: 1rem; line-height: 1.25; }
 .set { color: var(--ink2); font-size: .85rem; }
-.price { font-size: 1.6rem; font-weight: 700; letter-spacing: -.02em; }
-.kv { display: grid; grid-template-columns: auto 1fr; gap: 2px 10px; font-size: .85rem; color: var(--ink2); }
-.kv b { color: var(--ink); font-weight: 600; text-align: right; font-variant-numeric: tabular-nums; }
 .badges { display: flex; flex-wrap: wrap; gap: 6px; }
 .badge { display: inline-block; font-size: .75rem; font-weight: 600; padding: 3px 9px; border-radius: 999px; background: var(--soft); color: var(--ink2); border: 1px solid var(--line); white-space: nowrap; }
 .badge.cm { background: #e6f6e9; color: var(--good); border-color: #c7e8cc; }
 .badge.warn { background: var(--warn-bg); color: var(--warn-ink); border-color: #f3dca0; }
 .badge.foil { background: var(--accent-wash); color: var(--accent-ink); border-color: #cfe3fb; }
-.body .btn { margin-top: auto; justify-content: center; }
 
 /* radar table */
 .tablewrap { overflow-x: auto; border: 1px solid var(--line); border-radius: var(--r); box-shadow: var(--shadow); }
@@ -136,9 +127,6 @@ summary { cursor: pointer; color: var(--accent-ink); font-weight: 600; }
   body { font-size: 14px; }
   .wrap { padding: 0 14px; }
   .top-in { gap: 12px; }
-  .grid { grid-template-columns: repeat(2, 1fr); gap: 12px; }
-  .price { font-size: 1.3rem; }
-  .body { padding: 10px 12px 12px; }
   .filters { padding: 12px; gap: 10px; }
   input[type=search] { width: 100%; }
   .filters label.grow { flex: 1 1 100%; }
@@ -146,12 +134,9 @@ summary { cursor: pointer; color: var(--accent-ink); font-weight: 600; }
   .charts { grid-template-columns: 1fr; }
   th, td { padding: 8px 10px; }
 }
-@media (max-width: 380px) { .grid { grid-template-columns: 1fr; } }
 [hidden] { display: none !important; }
 .stale { display: block; font-size: .75rem; font-weight: 400; color: var(--ink2); }
 .up { color: #c2410c; font-weight: 600; } /* segnale spike: stock in calo o prezzo in salita */
-/* offerte: top 10 a schede, poi elenco compatto */
-.grid.best { grid-template-columns: repeat(auto-fill, minmax(190px, 1fr)); gap: 14px; margin-bottom: 8px; }
 .small { font-size: .85rem; margin: -6px 0 12px; }
 table.deals td { vertical-align: middle; }
 table.deals .badges { margin-top: 4px; }
@@ -161,7 +146,6 @@ table.deals .badges { margin-top: 4px; }
 .star { background: none; border: 0; cursor: pointer; font-size: 1.15rem; line-height: 1; color: #b9c0ca; padding: 2px 4px; }
 .star.on { color: #e3a008; }
 .star:hover { color: #e3a008; }
-.card .head { display: flex; justify-content: space-between; align-items: flex-start; gap: 6px; }
 .pos { color: var(--good); font-weight: 600; }
 .neg { color: var(--bad-ink); }
 input.fee { width: 90px; }
@@ -174,13 +158,39 @@ input.fee { width: 90px; }
 .badge.st-warn { background: var(--warn-bg); color: var(--warn-ink); }
 @media (max-width: 520px) { .movers { grid-template-columns: 1fr; } }
 .acts { display: flex; gap: 6px; }
-.body .btn.ghost { margin-top: 6px; }
 
 /* font titoli e prezzi */
-h1, h2, h3, .brand, .price, .hot .p, td.num b { font-family: var(--display); }
+h1, h2, h3, .brand, .hottile .p b, td.num b { font-family: var(--display); }
 h1 { letter-spacing: -.02em; }
 
 /* cambio lingua */
 .langsw { margin-left: auto; display: flex; border: 1px solid var(--line); border-radius: 999px; overflow: hidden; flex: none; }
 .langsw button { font: inherit; font-size: .8rem; font-weight: 600; border: 0; background: #fff; color: var(--ink2); padding: 6px 10px; cursor: pointer; }
 .langsw button.on { background: var(--accent-wash); color: var(--accent-ink); }
+
+/* Hot right now: striscia orizzontale */
+.hotbox { margin: 8px 0 24px; }
+.hothead { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.hothead h2 { margin: 8px 0 4px; }
+.arrows { display: flex; gap: 6px; }
+.arrow { font: inherit; font-size: 1.1rem; width: 36px; height: 36px; border-radius: 999px; border: 1px solid var(--line); background: #fff; color: var(--accent-ink); cursor: pointer; }
+.arrow:hover { background: var(--accent-wash); }
+.hot { display: flex; gap: 14px; overflow-x: auto; scroll-snap-type: x mandatory; padding: 4px 2px 12px; scrollbar-width: thin; }
+.hottile { flex: 0 0 170px; scroll-snap-align: start; color: var(--ink); background: #fff; border: 1px solid var(--line); border-radius: var(--r); box-shadow: var(--shadow); overflow: hidden; display: flex; flex-direction: column; }
+.hottile:hover { text-decoration: none; box-shadow: 0 2px 4px rgba(11,11,11,.06), 0 10px 28px rgba(11,11,11,.09); }
+.hottile .art .off { top: 8px; right: 8px; font-size: .85rem; padding: 3px 9px; }
+.hottile .nm { font-weight: 650; padding: 10px 12px 0; line-height: 1.25; }
+.hottile .set { padding: 2px 12px 0; font-size: .8rem; }
+.hottile .p { padding: 6px 12px 12px; margin-top: auto; }
+.hottile .p b { font-size: 1.15rem; }
+.hottile .p s { color: var(--ink2); font-size: .85rem; }
+
+/* tabella offerte */
+table.deals td small { display: block; font-size: .75rem; color: var(--ink2); font-weight: 400; }
+table.deals td small.vs { color: var(--warn-ink); font-weight: 600; }
+td.wrap2 { white-space: normal; min-width: 120px; max-width: 200px; font-size: .85rem; color: var(--ink2); }
+.badge.day { margin-left: 6px; background: #fff7e0; color: var(--warn-ink); border-color: #f3dca0; }
+.help { display: inline-grid; place-items: center; width: 16px; height: 16px; margin-left: 4px; border-radius: 999px; border: 1px solid currentColor; font-size: .65rem; text-transform: none; }
+.help:hover { text-decoration: none; background: var(--accent-wash); }
+.pages { display: flex; align-items: center; justify-content: center; gap: 14px; margin: 20px 0 0; color: var(--ink2); }
+.btn[disabled] { opacity: .45; cursor: default; }

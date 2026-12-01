@@ -113,26 +113,30 @@ function pager(host, more, items, add) {
 }
 
 // ---------- deals ----------
-const D = { q: "", set: "", foil: "", min: "", max: "", disc: "", lang: "en+it", cond: "nm-sp-mp", fav: "", vscm: "le", sort: "discount" };
+const D = { q: "", set: "", foil: "", min: "", max: "", disc: "", lang: "en+it", cond: "nm-sp-mp", fav: "", vscm: "le",
+  country: "", oneday: "", nowarn: "", sort: "best", dir: -1 };
 // "in linea con Cardmarket": prezzo Zero al massimo il 5% sopra la media CM a 7 giorni
 const CM_TOL = 1.05;
 const cmOk = (d) => d.cm != null && d.price <= d.cm * CM_TOL;
 const CONDS = [["nm-sp-mp", T("NM + SP + MP")], ["nm-sp", T("NM + SP")], ["nm", T("Solo NM / Mint")], ["all", T("Tutte le condizioni")]];
 const LANG = { all: T("Tutte le lingue"), "en+it": T("Inglese + italiano"), en: T("Solo inglese"), it: T("Solo italiano"), fr: T("Solo francese"), de: T("Solo tedesco"), es: T("Solo spagnolo"), pt: T("Solo portoghese"), jp: T("Solo giapponese"), ko: T("Solo coreano"), ru: T("Solo russo"), "zh-CN": T("Solo cinese (sempl.)"), "zh-TW": T("Solo cinese (trad.)") };
 const langLabel = (k) => LANG[k] || T("Solo {l}", { l: k.toUpperCase() });
+const sortLangs = (a, b) => (a === "all" ? -1 : b === "all" ? 1 : a === "en+it" ? -1 : b === "en+it" ? 1 : langLabel(a).localeCompare(langLabel(b)));
 // signed % change; for stock a fall is the spike signal, for price a rise
 const pct = (v, cls) => v == null ? "–" : h("span", { class: cls }, (v > 0 ? "+" : "") + pct1(v * 100) + "%");
 const setsOf = (g) => (g.set_names || g.sets.map((s) => s.toUpperCase())).join(", ");
-const SORTS = { discount: (a, b) => b.discount - a.discount, saving: (a, b) => b.saving - a.saving, price: (a, b) => a.price - b.price,
-  margin: (a, b) => (margin(b) ?? -1e12) - (margin(a) ?? -1e12) };
+const REGION = (() => { try { return new Intl.DisplayNames([LOC], { type: "region" }); } catch { return null; } })();
+const countryName = (c) => { try { return c ? REGION?.of(c.toUpperCase()) || c : "–"; } catch { return c; } };
 
-// testo per il canale Telegram, copiato negli appunti
+// testo per il canale Telegram, copiato negli appunti (sempre in italiano)
 const e2 = (c) => (c / 100).toFixed(2) + "€";
 const tgText = (d) => [withRef("https://www.cardtrader.com/en/cards/" + d.bp),
   `Prezzo: ${e2(d.price)}` + (d.qty ? ` > ${d.qty} ${d.qty === 1 ? "copia" : "copie"}` : ""),
   `Prossima offerta: ${e2(d.next_price)}`,
   d.cm && `Trend Cardmarket: ${e2(d.cm)}`,
-  `Lingua: ${(d.lang || "").toUpperCase()}`, `Foil: ${d.foil ? "SI" : "NO"}`, `Condizione: ${COND[d.condition] || d.condition}`,
+  `Lingua: ${(d.lang || "").toUpperCase()}`,
+  "foil" in d && `Foil: ${d.foil ? "SI" : "NO"}`,
+  d.condition && `Condizione: ${COND[d.condition] || d.condition}`,
 ].filter(Boolean).join("\n");
 function tgBtn(d, cls) {
   const b = h("button", { type: "button", class: cls, title: T("Copia il testo da incollare su Telegram") }, T("Copia testo"));
@@ -144,32 +148,52 @@ function tgBtn(d, cls) {
   return b;
 }
 
-function dealCard(d) {
-  const below = d.cm && d.price < 0.8 * d.cm;
-  const c = (x) => COND[x] || x;
-  return h("article", { class: "card" },
-    h("div", { class: "art" }, img(d.sf, d.name), h("span", { class: "off" }, "−" + Math.round(d.discount * 100) + "%")),
-    h("div", { class: "body" },
-      h("div", { class: "head" }, h("div", {}, h("div", { class: "name" }, d.name), h("div", { class: "set" }, d.set_name)), star(d.name)),
-      h("div", { class: "price" }, eur(d.price)),
-      h("div", { class: "badges" },
-        d.foil && h("span", { class: "badge foil" }, T("Foil")),
-        below && h("span", { class: "badge cm" }, T("sotto Cardmarket")),
-        d.cond_warning && h("span", { class: "badge warn", title: T("L'offerta più economica è in condizione peggiore della seconda") }, T("⚠ condizione peggiore"))),
-      h("div", { class: "kv" },
-        T("Risparmi"), h("b", {}, eur(d.saving)),
-        T("2° prezzo"), h("b", {}, eur(d.next_price)),
-        T("Condizione"), h("b", { title: T("{c} (2ª offerta: {n})", { c: d.condition, n: d.next_condition }) }, `${c(d.condition)} · ${T("2ª")} ${c(d.next_condition)}`),
-        T("Lingua"), h("b", {}, (d.lang || "").toUpperCase()),
-        T("Copie Zero"), h("b", {}, num(d.copies)),
-        T("CM media 7 gg"), h("b", {}, eur(d.cm)),
-        T("Margine su CM"), h("b", {}, marginEl(d))),
-      h("a", { class: "btn", href: ctUrl(d.bp), target: "_blank", rel: "noopener" }, T("Compra →")),
-      tgBtn(d, "btn ghost")));
+// ordinamento per colonna: valori mancanti sempre in fondo
+const sortVal = (d, k) => (k === "margin" ? margin(d) : d[k]);
+const cmpBy = (k, dir) => (a, b) => {
+  const x = sortVal(a, k), y = sortVal(b, k);
+  if (x == null || y == null) return (x == null) - (y == null);
+  return (typeof x === "string" ? x.localeCompare(y) : x - y) * dir;
+};
+// "migliori": prima le offerte sotto o in linea con Cardmarket, poi sconto e risparmio più alti
+const bestCmp = (a, b) => cmOk(b) - cmOk(a) || b.discount - a.discount || b.saving - a.saving;
+const sortItems = (items, st) => [...items].sort(st.sort === "best" ? bestCmp : cmpBy(st.sort, st.dir));
+const ASC = new Set(["name", "set_name", "price", "next_price", "cat"]);
+
+// intestazione ordinabile: cols = [[chiave di ordinamento | null, etichetta (o funzione che la crea), numerica?]]
+function sortHead(st, cols, onChange) {
+  return h("tr", {}, cols.map(([key, label, isNum]) => h("th", {
+    class: (key ? "sort" : "") + (isNum ? " num" : "") + (key && key === st.sort ? " on" : ""),
+    "aria-sort": key && key === st.sort ? (st.dir > 0 ? "ascending" : "descending") : null,
+    onclick: key && (() => { st.dir = st.sort === key ? -st.dir : (ASC.has(key) ? 1 : -1); st.sort = key; onChange(); }),
+  }, typeof label === "function" ? label() : label, key && key === st.sort ? (st.dir > 0 ? " ↑" : " ↓") : "")));
 }
 
-// "migliori": sconto più alto sulla seconda offerta, tra quelle sotto o in linea con Cardmarket
-const best10 = (items) => items.filter(cmOk).sort((a, b) => b.discount - a.discount || b.saving - a.saving).slice(0, 10);
+// tabella a pagine: « Prec · Pagina N / M · Succ »
+function pages(host, nav, items, render, per = 50) {
+  const n = Math.max(1, Math.ceil(items.length / per));
+  let p = 0;
+  const show = (scroll) => {
+    host.replaceChildren(...render(items.slice(p * per, (p + 1) * per)));
+    nav.replaceChildren(
+      h("button", { type: "button", class: "btn sm ghost", disabled: p === 0, onclick: () => { p--; show(true); } }, T("« Prec")),
+      h("span", {}, T("Pagina {p} / {n}", { p: num(p + 1), n: num(n) })),
+      h("button", { type: "button", class: "btn sm ghost", disabled: p >= n - 1, onclick: () => { p++; show(true); } }, T("Succ »")));
+    nav.hidden = n <= 1;
+    if (scroll) host.closest(".tablewrap")?.scrollIntoView({ block: "start" });
+  };
+  show(false);
+}
+
+// celle condivise da offerte e sigillati
+const discEl = (d) => h("span", { class: "disc" }, "−" + Math.round(d.discount * 100) + "%");
+const nextCell = (d, c) => [eur(d.next_price),
+  h("small", { class: "sub2" }, `+${eur(d.saving)} · +${Math.round((d.next_price / d.price - 1) * 100)}%`),
+  d.next_condition && d.condition && d.next_condition !== d.condition && h("small", { class: "vs" }, T("vs {c}", { c: c(d.next_condition) }))];
+const cmCell = (d) => [eur(d.cm), d.cm_low != null && h("small", { class: "sub2" }, T("da {p}", { p: eur(d.cm_low) }))];
+const shipCell = (d) => [countryName(d.country), d.one_day && h("span", { class: "badge day", title: "CardTrader 1-Day Ready" }, "⚡1-Day")];
+const cmHelp = () => h("a", { class: "help", href: "#how/reference", onclick: (e) => e.stopPropagation(), title: T("Media Cardmarket a 7 giorni e prezzo più basso su Cardmarket (qualsiasi lingua e condizione). Clicca per i dettagli.") }, "?");
+const actCell = (d) => h("div", { class: "acts" }, h("a", { class: "btn sm", href: ctUrl(d.bp), target: "_blank", rel: "noopener" }, T("Compra →")), tgBtn(d, "btn sm ghost"));
 
 function dealRow(d) {
   const below = d.cm && d.price < 0.8 * d.cm;
@@ -177,42 +201,70 @@ function dealRow(d) {
   return h("tr", {},
     h("td", {}, h("div", { class: "who" }, star(d.name), img(d.sf, d.name),
       h("div", {}, h("a", { class: "name", href: ctUrl(d.bp), target: "_blank", rel: "noopener" }, d.name),
-        h("div", { class: "set" }, d.set_name, d.foil && " · ", d.foil && h("span", { class: "badge foil" }, T("Foil"))),
-        (below || d.cond_warning) && h("div", { class: "badges" },
+        (d.foil || below || d.cond_warning) && h("div", { class: "badges" },
+          d.foil && h("span", { class: "badge foil" }, T("Foil")),
           below && h("span", { class: "badge cm" }, T("sotto Cardmarket")),
-          d.cond_warning && h("span", { class: "badge warn" }, T("⚠ condizione peggiore")))))),
-    h("td", { class: "num" }, h("b", {}, eur(d.price))),
-    h("td", { class: "num" }, h("span", { class: "disc" }, "−" + Math.round(d.discount * 100) + "%")),
-    h("td", { class: "num" }, eur(d.next_price)), h("td", { class: "num" }, eur(d.saving)),
-    h("td", {}, `${c(d.condition)} · ${T("2ª")} ${c(d.next_condition)}`),
-    h("td", {}, (d.lang || "").toUpperCase()), h("td", { class: "num" }, num(d.copies)),
-    h("td", { class: "num" }, eur(d.cm)), h("td", { class: "num" }, marginEl(d)),
-    h("td", {}, h("div", { class: "acts" }, h("a", { class: "btn sm", href: ctUrl(d.bp), target: "_blank", rel: "noopener" }, T("Compra →")),
-      tgBtn(d, "btn sm ghost"))));
+          d.cond_warning && h("span", { class: "badge warn", title: T("L'offerta più economica è in condizione peggiore della seconda") }, T("⚠ condizione peggiore")))))),
+    h("td", { class: "wrap2" }, d.set_name),
+    h("td", { class: "num" }, h("b", {}, eur(d.price)), " ", discEl(d)),
+    h("td", { class: "num" }, nextCell(d, c)),
+    h("td", { class: "num" }, cmCell(d)),
+    h("td", {}, `${c(d.condition)} · ${(d.lang || "").toUpperCase()}`),
+    h("td", { class: "num" }, num(d.qty)),
+    h("td", {}, shipCell(d)),
+    h("td", { class: "num" }, marginEl(d)),
+    h("td", {}, actCell(d)));
 }
 
+function hotTile(d) {
+  return h("a", { class: "hottile", href: ctUrl(d.bp), target: "_blank", rel: "noopener" },
+    h("div", { class: "art" }, img(d.sf, d.name, "normal"), h("span", { class: "off" }, "−" + Math.round(d.discount * 100) + "%")),
+    h("div", { class: "nm" }, d.name),
+    h("div", { class: "set" }, d.set_name, d.foil ? " · " + T("Foil") : ""),
+    h("div", { class: "p" }, h("b", {}, eur(d.price)), " ", h("s", { title: T("CM media 7 gg") }, eur(d.cm))));
+}
+// Hot right now: hot.json (scelte dal collector); se manca o è vuoto, niente striscia
+async function hotStrip() {
+  let hot;
+  try { hot = await load("hot.json"); } catch { return null; }
+  if (!hot.length) return null;
+  const strip = h("div", { class: "hot" }, hot.map(hotTile));
+  const go = (dir) => strip.scrollBy({ left: dir * strip.clientWidth * 0.9, behavior: "smooth" });
+  return h("section", { class: "hotbox" },
+    h("div", { class: "hothead" }, h("h2", {}, T("Hot right now")),
+      h("div", { class: "arrows" },
+        h("button", { type: "button", class: "arrow", "aria-label": T("Indietro"), onclick: () => go(-1) }, "«"),
+        h("button", { type: "button", class: "arrow", "aria-label": T("Avanti"), onclick: () => go(1) }, "»"))),
+    h("p", { class: "muted small" }, T("Carte NM o SP da almeno 2 €, sotto la media Cardmarket a 7 giorni e giocate in almeno un formato. Una per carta, in inglese o italiano.")),
+    strip);
+}
+
+const DEAL_COLS = [["name", T("Carta")], ["set_name", T("Espansione")], ["price", T("Min"), 1], ["next_price", T("Prossima"), 1],
+  ["cm", () => [T("CM 7 gg · da"), cmHelp()], 1], [null, T("Cond / Lingua")], ["qty", T("Copie al min"), 1], [null, T("Spedizione")],
+  ["margin", T("Margine"), 1], [null, ""]];
+const yesNo = [["", T("Tutte")], ["1", T("Sì")]];
+
 async function dealsPage() {
-  const all = await load("deals.json");
-  const sets = [...new Map(all.map((d) => [d.set, d.set_name])).entries()]
-    .sort((a, b) => a[1].localeCompare(b[1])).map(([c, n]) => [c, n]);
-  const best = h("div", { class: "grid best" });
-  const body = h("tbody");
-  const more = h("button", { class: "btn ghost", type: "button" });
-  const count = h("p", { class: "count" });
+  const [all, hot] = await Promise.all([load("deals.json"), hotStrip()]);
+  const sets = [...new Map(all.map((d) => [d.set, d.set_name])).entries()].sort((a, b) => a[1].localeCompare(b[1]));
+  const countries = [...new Set(all.map((d) => d.country).filter(Boolean))].map((c) => [c, countryName(c)]).sort((a, b) => a[1].localeCompare(b[1]));
+  const body = h("tbody"), nav = h("p", { class: "pages" }), count = h("p", { class: "count" }), head = h("thead");
+  const sortSel = sel(D, "sort", [["best", T("Migliori")], ["discount", T("Sconto")], ["saving", T("Risparmio €")], ["margin", T("Margine su CM")],
+    ["price", T("Prezzo")], ["next_price", T("Prossima offerta")], ["cm", T("CM media 7 gg")], ["qty", T("Copie al min")], ["name", T("Nome")], ["set_name", T("Espansione")]],
+    () => { D.dir = ASC.has(D.sort) ? 1 : -1; update(); });
   const update = () => {
     const q = D.q.trim().toLowerCase();
-    const items = all.filter((d) =>
+    const items = sortItems(all.filter((d) =>
       (d.prof || "all") === D.lang && (d.pc || "all") === D.cond && (!q || d.name.toLowerCase().includes(q)) && (!D.set || d.set === D.set) && foilOk(D, d.foil) &&
-      priceOk(D, d.price) && (D.disc === "" || d.discount * 100 >= D.disc) && favOk(D, d.name) && (D.vscm !== "le" || cmOk(d)));
-    const top = best10(items);
-    const inTop = new Set(top);
-    const rest = items.filter((d) => !inTop.has(d)).sort(SORTS[D.sort]);
+      priceOk(D, d.price) && (D.disc === "" || d.discount * 100 >= D.disc) && favOk(D, d.name) && (D.vscm !== "le" || cmOk(d)) &&
+      (!D.country || d.country === D.country) && (!D.oneday || d.one_day) && (!D.nowarn || !d.cond_warning)), D);
     count.textContent = T("{n} offerte", { n: num(items.length) });
-    best.replaceChildren(...(top.length ? top.map(dealCard) : [h("p", { class: "msg" }, T("Nessuna offerta con questi filtri."))]));
-    pager(body, more, rest, (s) => body.append(...s.map(dealRow)));
-    if (!rest.length) more.hidden = true;
+    sortSel.value = D.sort;
+    head.replaceChildren(sortHead(D, DEAL_COLS, update));
+    pages(body, nav, items, (s) => s.map(dealRow));
+    if (!items.length) body.replaceChildren(h("tr", {}, h("td", { colspan: DEAL_COLS.length, class: "muted" }, T("Nessuna offerta con questi filtri."))));
   };
-  const profs = [...new Set(all.map((d) => d.prof || "all"))].sort((a, b) => (a === "all" ? -1 : b === "all" ? 1 : a === "en+it" ? -1 : b === "en+it" ? 1 : langLabel(a).localeCompare(langLabel(b))));
+  const profs = [...new Set(all.map((d) => d.prof || "all"))].sort(sortLangs);
   if (!profs.includes(D.lang)) D.lang = profs[0]; // dati senza filtri di lingua: "Tutte"
   if (!all.some((d) => d.pc)) D.cond = "all"; // dati senza filtri di condizione
   const extra = [
@@ -220,8 +272,11 @@ async function dealsPage() {
     field(T("Condizioni"), sel(D, "cond", CONDS, update)),
     field(T("Rispetto a Cardmarket"), sel(D, "vscm", [["le", T("Sotto o in linea (≤ +5%)")], ["", T("Tutte")]], update)),
     field(T("Sconto ≥ %"), inp(D, "disc", { type: "number", min: 0, max: 100, placeholder: "0" }, update)),
+    field(T("Paese venditore"), sel(D, "country", [["", T("Tutti")], ...countries], update)),
+    field(T("Solo 1-Day Ready"), sel(D, "oneday", yesNo, update)),
+    field(T("Nascondi ⚠ condizione peggiore"), sel(D, "nowarn", [["", T("No")], ["1", T("Sì")]], update)),
     favField(D, update),
-    field(T("Ordina elenco per"), sel(D, "sort", [["discount", T("Sconto")], ["saving", T("Risparmio €")], ["margin", T("Margine su CM")], ["price", T("Prezzo")]], update)),
+    field(T("Ordina per"), sortSel),
     field(T("Comm. Cardmarket %"), h("input", { type: "number", min: 0, max: 50, step: "any", value: FEES.cm, class: "fee",
       oninput: debounce((e) => { FEES.cm = +e.target.value || 0; localStorage.setItem("mtgr-fees", JSON.stringify(FEES)); update(); }) })),
     field(T("Costi CT Zero %"), h("input", { type: "number", min: 0, max: 50, step: "any", value: FEES.ct, class: "fee",
@@ -230,15 +285,10 @@ async function dealsPage() {
   const page = h("section", {},
     h("h1", {}, T("Offerte CardTrader Zero")),
     h("p", { class: "sub" }, T("Offerte Zero molto più economiche della successiva offerta Zero nelle lingue e condizioni scelte, con almeno 10 copie Zero disponibili. Aggiornate ogni ora.")),
+    hot,
     filterBar(D, update, sets, extra), count,
-    h("h2", {}, T("Le 10 migliori offerte")),
-    h("p", { class: "muted small" }, T("Lo sconto più alto sulla seconda offerta Zero, solo tra le offerte sotto o in linea con la media Cardmarket a 7 giorni (al massimo +5%).")),
-    best,
-    h("h2", {}, T("Tutte le altre offerte")),
-    h("div", { class: "tablewrap" }, h("table", { class: "deals" },
-      h("thead", {}, h("tr", {}, [T("Carta"), T("Prezzo"), T("Sconto"), T("2° prezzo"), T("Risparmi"), T("Condizione"), T("Lingua"), T("Copie Zero"), "CM 7 gg", T("Margine CM"), ""]
-        .map((t, i) => h("th", { class: [1, 2, 3, 4, 7, 8, 9].includes(i) ? "num" : "" }, t)))), body)),
-    h("p", { class: "more" }, more));
+    h("div", { class: "tablewrap" }, h("table", { class: "deals" }, head, body)),
+    nav);
   update();
   return page;
 }
