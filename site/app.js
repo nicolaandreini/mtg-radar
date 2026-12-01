@@ -217,8 +217,6 @@ function dealRow(d) {
     h("td", { class: "num" }, nextCell(d, c)),
     h("td", { class: "num" }, cmCell(d)),
     h("td", {}, `${c(d.condition)} · ${(d.lang || "").toUpperCase()}`),
-    h("td", { class: "num" }, num(d.qty)),
-    h("td", {}, shipCell(d)),
     h("td", { class: "num" }, marginEl(d)),
     h("td", {}, actCell(d)));
 }
@@ -247,8 +245,7 @@ async function hotStrip() {
 }
 
 const DEAL_COLS = [["name", T("Carta")], ["set_name", T("Espansione")], ["price", T("Min"), 1], ["next_price", T("Prossima"), 1],
-  ["cm", () => [T("CM 7 gg · da"), cmHelp()], 1], [null, T("Cond / Lingua")], ["qty", T("Copie al min"), 1], [null, T("Spedizione")],
-  ["margin", T("Margine"), 1], [null, ""]];
+  ["cm", () => [T("CM 7 gg · da"), cmHelp()], 1], [null, T("Cond / Lingua")], ["margin", T("Margine"), 1], [null, ""]];
 const yesNo = [["", T("Tutte")], ["1", T("Sì")]];
 
 async function dealsPage() {
@@ -257,7 +254,7 @@ async function dealsPage() {
   const countries = [...new Set(all.map((d) => d.country).filter(Boolean))].map((c) => [c, countryName(c)]).sort((a, b) => a[1].localeCompare(b[1]));
   const body = h("tbody"), nav = h("p", { class: "pages" }), count = h("p", { class: "count" }), head = h("thead");
   const sortSel = sel(D, "sort", [["best", T("Migliori")], ["discount", T("Sconto")], ["saving", T("Risparmio €")], ["margin", T("Margine su CM")],
-    ["price", T("Prezzo")], ["next_price", T("Prossima offerta")], ["cm", T("CM media 7 gg")], ["qty", T("Copie al min")], ["name", T("Nome")], ["set_name", T("Espansione")]],
+    ["price", T("Prezzo")], ["next_price", T("Prossima offerta")], ["cm", T("CM media 7 gg")], ["name", T("Nome")], ["set_name", T("Espansione")]],
     () => { D.dir = ASC.has(D.sort) ? 1 : -1; update(); });
   const update = () => {
     const q = D.q.trim().toLowerCase();
@@ -731,16 +728,14 @@ const HOW = [
     "",
     ["Min: il prezzo dell'offerta Zero più economica e lo sconto sulla successiva.",
      "Prossima: il prezzo della seconda offerta Zero, quanto risparmi e di quanto è più cara in %. \"vs NM\" indica che la seconda offerta è in un'altra condizione.",
-     "Copie al min: quante copie ha l'offerta più economica.",
-     "Spedizione: il paese del venditore; ⚡1-Day indica i venditori 1-Day Ready di CardTrader.",
+     "Paese venditore e Solo 1-Day Ready (filtri): il paese da cui spedisce il venditore e i venditori 1-Day Ready di CardTrader. Nella pagina Sigillati sono anche colonne, insieme alle copie disponibili al prezzo minimo.",
      "Margine: media CM 7 gg × (1 − commissione Cardmarket) − prezzo Zero × (1 + costi CT Zero). Le due percentuali si cambiano nei filtri.",
      "⚠ condizione peggiore: la copia più economica è MP o peggio, e in condizione peggiore della seconda."]],
     en: ["The table columns",
     "",
     ["Min: the price of the cheapest Zero listing and the discount on the next one.",
      "Next best: the price of the next Zero listing, how much you save and how much more it costs in %. \"vs NM\" means the next listing is in another condition.",
-     "# at min: how many copies the cheapest listing has.",
-     "Delivery: the seller's country; ⚡1-Day marks CardTrader 1-Day Ready sellers.",
+     "Seller country and 1-Day Ready only (filters): where the seller ships from, and CardTrader 1-Day Ready sellers. On the Sealed page they are also columns, together with the copies available at the minimum price.",
      "Margin: CM 7-day average × (1 − Cardmarket fee) − Zero price × (1 + CT Zero costs). Both percentages can be changed in the filters.",
      "⚠ worse condition: the cheapest copy is MP or worse, and in worse condition than the next one."]] },
   { id: "radar", it: ["Radar spike e vendite stimate",
