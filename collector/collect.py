@@ -123,11 +123,13 @@ def fetch_expansion(exp, cat, idx, tracked=frozenset(), cmk=None, watch_pids=fro
         # no Cardmarket price = no way to tell a placeholder next price (e.g. 99.999 €) from a real one: no deal
         deals = {(kl, kc): d for kl, langs in logic.lang_profiles(ls).items() for kc, conds in logic.COND_PROFILES.items()
                  if (d := logic.find_deal(ls, langs, cm, conds=conds))} if cm else {}
+        cheap = {(kl, kc): d for kl, langs in logic.lang_profiles(ls).items() for kc, conds in logic.COND_PROFILES.items()
+                 if (d := logic.find_deal(ls, langs, cm, conds=conds, **logic.CHEAP))} if cm else {}
         recs.append({"vk": vk, "bp": bp, "name": b["name"], "sf": sf, "foil": foil, "set": exp["code"], "exp": exp["id"],
-                     "set_name": exp["name"], "price": logic.ref_price(ls), "cm": cm, "cm_low": cm_low,
+                     "set_name": exp["name"], "price": logic.ref_price(ls, cm), "cm": cm, "cm_low": cm_low,
                      "stock": sum(p["quantity"] for p in ls),
                      "stock_zero": sum(p["quantity"] for p in ls if logic.is_zero(p)),
-                     "deals": deals})
+                     "deals": deals, "cheap": cheap})
         snap += [(p["id"], vk, p["quantity"], exp["id"]) for p in ls]
         prices.update((p["id"], p["price"]["cents"]) for p in ls if p["id"] in watch_pids)
     sealed = []
@@ -267,6 +269,7 @@ def main(argv=None):
         cmk = {}
     prev_names = _load(st("names.json.gz"), {})
     history = load_history(a.state)
+    logic.drop_placeholders(history)
     prev_snap = _read_snapshot(st("snapshot.csv.gz"))
     # snapshot (actions cache) and history (data branch) are saved separately: if their run ids differ,
     # the snapshot is from another run, so sales against it would be double-counted or lost
@@ -399,10 +402,11 @@ def main(argv=None):
         shards[shard_of(cheap["name"])][gid] = {"radar": rec, "series": [x for x in series if x[0] >= site_cut], "members": [
             {"bp": v["bp"], "set": v["set"], "set_name": v["set_name"], "price": v["now"], "cm": v["cm"], "stock": v["stock"]} for v in g]}
 
-    deals = sorted(({"bp": r["bp"], "name": r["name"], "set": r["set"], "set_name": r["set_name"],
-                     "foil": r["foil"], "sf": r["sf"], "cm": r["cm"], "cm_low": r["cm_low"], "exp": r["exp"], "prof": kl, "pc": kc, **d}
-                    for r in recs for (kl, kc), d in r["deals"].items()),
-                   key=lambda d: -d["saving"])
+    flat = lambda k: sorted(({"bp": r["bp"], "name": r["name"], "set": r["set"], "set_name": r["set_name"],
+                              "foil": r["foil"], "sf": r["sf"], "cm": r["cm"], "cm_low": r["cm_low"], "exp": r["exp"], "prof": kl, "pc": kc, **d}
+                             for r in recs for (kl, kc), d in r[k].items()),
+                            key=lambda d: -d["saving"])
+    deals = flat("deals")
 
     out = lambda f: os.path.join(a.out, f)
     hdir = out("history")
@@ -415,6 +419,7 @@ def main(argv=None):
     # radar as columns + rows: the same 63k records without repeating the keys (about half the size)
     _write(out("radar.json"), _dump({"cols": RADAR_COLS, "rows": [[r.get(c) for c in RADAR_COLS] for r in radar]}))
     _write(out("deals.json"), _dump(deals))
+    _write(out("cheap.json"), _dump(flat("cheap")))
     _write(out("hot.json"), _dump(logic.hot_pick(deals, curr_names)))
     _write(out("sealed.json"), _dump(sorted(sealed, key=lambda d: -d["saving"])))
     _write(out("events.json"), _dump({"events": events, "upcoming": upcoming}))

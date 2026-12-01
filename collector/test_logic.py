@@ -15,6 +15,28 @@ def test_ref_price():
     assert ref_price([L(1, 500, lang="de")]) is None
 
 
+def test_placeholder():
+    assert ref_price([L(1, 1839318), L(2, 900)], cm=118) == 900  # 18.393 € listing on a 1,18 € card: placeholder
+    assert ref_price([L(1, 1839318)], cm=118) is None
+    assert ref_price([L(1, 1839318)]) == 1839318  # no Cardmarket price: no way to tell
+    assert ref_price([L(1, 40)], cm=3) == 40  # bulk: 13x CM but only 0,37 euro over it
+    assert is_placeholder(99999999, 134) and not is_placeholder(800, 200) and not is_placeholder(None, 100)
+    h = {"a:n": [["2026-11-30", 1839318, 118, 5, 0], ["2026-12-01", 150, 118, 4, 1]]}
+    drop_placeholders(h)
+    assert h["a:n"][0][1] is None and h["a:n"][1][1] == 150
+
+
+def test_cheap():
+    fd = lambda ls: find_deal(ls, min_copies=1, **CHEAP)
+    d = fd([L(1, 80), L(2, 160)])
+    assert d and d["saving"] == 80 and d["price"] == 80
+    assert fd([L(1, 10), L(2, 15)]) is None  # 5 cents saved
+    assert fd([L(1, 5), L(2, 100)]) is None  # under 0,10
+    assert fd([L(1, 200), L(2, 900)]) is None  # 2 euro is not under 2 euro
+    assert fd([L(1, 150), L(2, 200)]) is None  # 25% < 37%
+    assert find_deal([L(1, 80), L(2, 160)], min_copies=1) is None  # main deals unchanged: saving under 2 euro
+
+
 def test_threshold():
     assert deal_threshold(1) == 0.37
     assert deal_threshold(50) == 0.15
@@ -162,6 +184,8 @@ def test_cm_index():
 
 if __name__ == "__main__":
     test_ref_price()
+    test_placeholder()
+    test_cheap()
     test_threshold()
     test_deal()
     test_deal_guards()

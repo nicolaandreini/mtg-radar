@@ -58,6 +58,8 @@ Un push su `main` non raccoglie dati: ripubblica solo il sito con i dati esisten
   - Il bot usa la stessa regola per la sua top 10.
 - **Sigillati** (`sealed.json`, pagina `#sealed`): stesse regole delle offerte sulle categorie CardTrader `SEALED_CATS` (`collect.py`: booster box, buste, set completi, starter, box a tema, boxed set, precostruiti, bundle, prerelease, tin), senza condizione, minimo 3 copie Zero (`MIN_COPIES_SEALED`). Non entrano nel radar, nello storico né negli avvisi del bot.
 - **Lingua EN/IT**: pulsante in alto a destra, salvato nel browser; `?lang=en` o `?lang=it` nell'indirizzo la imposta. "Copia testo" resta sempre in italiano.
+- **Sotto 2 €** (`#cheap`, dati `cheap.json`): stessa tabella delle Offerte Zero, per copie da 0,10 a 1,99 €, almeno il 37% sotto la successiva offerta Zero e almeno 0,30 € risparmiati (`logic.CHEAP`).
+- **Prezzi segnaposto**: una copia Zero sopra 10 volte la media CM a 7 giorni e più di 20 € sopra non conta come prezzo (`logic.is_placeholder`); vale anche per lo storico già salvato. Senza prezzo CM non si può distinguere.
 - **Come funziona** (`#how`, sezioni `#how/reference` ecc.): spiegazione delle regole e FAQ. Se cambi una soglia in `logic.py`, aggiorna anche il testo in `HOW` (`app.js`).
 - **Radar**: colonne "Prezzo 7 gg" e "Stock 7 gg" (variazione % tra il valore più vecchio e il più recente degli ultimi 7 giorni). Le espansioni sono mostrate con il nome per intero.
 - **Vendite stimate**: cali di quantità + 0,5 × quantità delle offerte sparite. Se nello stesso giorno ci sono due giri, le vendite si sommano.

@@ -35,9 +35,28 @@ def _cents(p):
     return p["price"]["cents"]
 
 
-def ref_price(listings):
+# ponytail: a real overnight spike above 10x CM avg7 and 20 euro over it would be dropped too; CM avg7 lags, so keep the bar high
+PLACEHOLDER_X = 10
+PLACEHOLDER_MIN = 2000  # cents over CM
+
+
+def is_placeholder(price, cm):
+    """A listing at e.g. 18.393 euro on a 1 euro card is a seller's placeholder, not a price (needs a Cardmarket price)."""
+    return bool(price and cm) and price > PLACEHOLDER_X * cm and price - cm > PLACEHOLDER_MIN
+
+
+def drop_placeholders(history):
+    """History rows [date, price, cm, stock, sales] saved before the placeholder check: placeholder price -> None."""
+    for rows in history.values():
+        for x in rows:
+            if is_placeholder(x[1], x[2]):
+                x[1] = None
+
+
+def ref_price(listings, cm=None):
     prices = [_cents(p) for p in listings
-              if clean(p) and is_zero(p) and _ph(p).get("mtg_language") == "en" and _rank(p) <= 1]
+              if clean(p) and is_zero(p) and _ph(p).get("mtg_language") == "en" and _rank(p) <= 1
+              and not is_placeholder(_cents(p), cm)]
     return min(prices, default=None)
 
 
@@ -52,9 +71,10 @@ def deal_threshold(price_eur):
 MIN_COPIES = 10   # Zero copies in the compared pool: thin pools make random prices look like deals
 MIN_COPIES_SEALED = 3  # sealed products have far fewer copies listed
 OUTLIER = 3       # next price above OUTLIER x Cardmarket avg7 = placeholder price, not a real comparison
+CHEAP = {"floor": 10, "ceil": 200, "min_saving": 30}  # "Sotto 2 euro" page: 0,10-1,99 euro, at least 0,30 euro saved
 
 
-def find_deal(listings, langs=None, cm=None, min_copies=MIN_COPIES, conds=None):
+def find_deal(listings, langs=None, cm=None, min_copies=MIN_COPIES, conds=None, floor=50, ceil=None, min_saving=200):
     """Cheapest Zero listing vs the next Zero listing among languages `langs` and conditions `conds` (None = all)."""
     pool = [p for p in listings if clean(p) and is_zero(p)
             and (langs is None or _ph(p).get("mtg_language") in langs)
@@ -68,8 +88,8 @@ def find_deal(listings, langs=None, cm=None, min_copies=MIN_COPIES, conds=None):
         return None
     saving = _cents(n) - _cents(c)
     discount = 1 - _cents(c) / _cents(n)
-    # cheapest under 0,50 = no deal, but cheaper copies still count: they make the next one no bargain
-    if _cents(c) < 50 or saving < 200 or discount < deal_threshold(_cents(c) / 100):
+    # cheapest under the floor (0,50) = no deal, but cheaper copies still count: they make the next one no bargain
+    if _cents(c) < floor or (ceil and _cents(c) >= ceil) or saving < min_saving or discount < deal_threshold(_cents(c) / 100):
         return None
     return {"product_id": c["id"], "price": _cents(c), "qty": c["quantity"], "next_price": _cents(n),
             "saving": saving, "discount": discount, "lang": _ph(c).get("mtg_language"), "copies": copies,

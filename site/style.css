@@ -159,14 +159,14 @@ table.deals .badges { margin-top: 4px; }
 .pos { color: var(--good); font-weight: 600; }
 .neg { color: var(--bad-ink); }
 input.fee { width: 90px; }
-.movers { display: grid; grid-template-columns: repeat(auto-fill, minmax(420px, 1fr)); gap: 18px; }
+.movers { display: grid; grid-template-columns: repeat(auto-fill, minmax(640px, 1fr)); gap: 18px; }
 .movers .box { border: 1px solid var(--line); border-radius: var(--r); padding: 4px 14px 10px; box-shadow: var(--shadow); }
 .movers h2 { font-size: 1rem; }
 .movers table { width: 100%; }
 .badge.st-ok { background: #e6f4ea; color: var(--good); }
 .badge.st-gone { background: var(--bad-bg); color: var(--bad-ink); }
 .badge.st-warn { background: var(--warn-bg); color: var(--warn-ink); }
-@media (max-width: 520px) { .movers { grid-template-columns: 1fr; } }
+@media (max-width: 700px) { .movers { grid-template-columns: 1fr; } }
 .acts { display: flex; gap: 6px; }
 
 /* font titoli e prezzi */

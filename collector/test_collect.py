@@ -168,6 +168,7 @@ ct.products = lambda e: {"10": [Z(1, 300, 9, mtg_language="en", condition="Near 
 collect.main(args)
 deals = json.load(open(out + "/deals.json"))
 assert deals and all(d["cm_low"] == 180 for d in deals), deals
+assert json.load(open(out + "/cheap.json")) == []  # Bolt 3 euro: not under 2 euro
 assert [d["name"] for d in json.load(open(out + "/hot.json"))] == ["Bolt"]  # NM, 3 < 6 euro avg7, legal in modern
 s = json.load(open(out + "/sealed.json"))
 assert any(x["name"] == "A Box" and x["prof"] == "all" and x["price"] == 3000 and x["cat"] == 4 and x["img"] and x["cm_low"] == 4500
