@@ -23,7 +23,7 @@ cards = [{"id": "s1", "name": "Bolt", "set": "aaa", "prices": {"eur": "1.00"}, "
 with open(bulk, "w") as f:
     f.write("\n".join(json.dumps(c) for c in cards))  # mtime = today, so no download
 scryfall.upcoming_sets = lambda t: []
-cardmarket.avg7_index = lambda: {77: (250, None)}  # Cardmarket avg7 beats the Scryfall trend
+cardmarket.price_index = lambda: {77: (250, None, 180, None)}  # Cardmarket avg7 beats the Scryfall trend
 ct.magic_expansions = lambda: [{"id": 1, "code": "aaa", "name": "A"}, {"id": 2, "code": "bbb", "name": "B"}]
 ct.single_card_category_id = lambda: 9
 ct.blueprints = lambda e: [{"id": 10 * e, "category_id": 9, "name": ["", "Bolt", "Shock"][e], "scryfall_id": {1: "s1", 2: "s3"}[e], "card_market_ids": {1: [], 2: [77]}[e]}]
@@ -149,6 +149,20 @@ del listed[2]  # whole group sold out: stays, at its last known price
 collect.main(args)
 r = load_radar()
 assert [(x["gid"], x["price"], x["bp"], x.get("stale_price")) for x in r] == [("Bolt|n|10", 100, 10, True)], r
+
+# (i) new data: Cardmarket "from" price (cm_low), hot right now, sealed products
+st, out = D + "/st3", D + "/out3"
+args = ["--state", st, "--out", out, "--bulk", bulk]
+cardmarket.price_index = lambda: {77: (600, None, 180, None), 88: (5000, None, 4500, None)}
+ct.magic_expansions = lambda: [{"id": 1, "code": "aaa", "name": "A"}]
+ct.blueprints = lambda e: [{"id": 10, "category_id": 9, "name": "Bolt", "scryfall_id": "s1", "card_market_ids": [77]}]
+Z = lambda pid, cents, q=1, **ph: {"id": pid, "quantity": q, "price": {"cents": cents}, "user": {"can_sell_via_hub": True},
+                                   "properties_hash": ph}
+ct.products = lambda e: {"10": [Z(1, 300, 9, mtg_language="en", condition="Near Mint"),
+                                Z(2, 1000, 1, mtg_language="en", condition="Near Mint")]}
+collect.main(args)
+deals = json.load(open(out + "/deals.json"))
+assert deals and all(d["cm_low"] == 180 for d in deals), deals
 print("ok")
 
 # ---- Telegram bot: commands and alerts (pure functions, no network) ----

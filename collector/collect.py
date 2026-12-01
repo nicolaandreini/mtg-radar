@@ -80,6 +80,15 @@ def _foil(p):
     return str(p.get("properties_hash", {}).get("mtg_foil")).lower() == "true"
 
 
+def cm_prices(b, foil, cmk):
+    """(avg7, low) in cents from the first Cardmarket id of blueprint b with an avg7 for this finish; (None, None) if none."""
+    for i in b.get("card_market_ids") or []:
+        v = (cmk or {}).get(i)
+        if v and v[1 if foil else 0]:
+            return v[1 if foil else 0], v[3 if foil else 2]
+    return None, None
+
+
 def fetch_expansion(exp, cat, idx, tracked=frozenset(), cmk=None, watch_pids=frozenset()):
     """Returns (variant records, snapshot rows, {pid: price} for watch_pids). Raw payloads never leave this function.
     Tracked variants with no listings today get a sold-out record (price None, stock 0)."""
@@ -99,13 +108,13 @@ def fetch_expansion(exp, cat, idx, tracked=frozenset(), cmk=None, watch_pids=fro
         vk = f"{bp}:{'f' if foil else 'n'}"
         sf = b.get("scryfall_id")
         # Cardmarket 7-day average (price guide by idProduct); Scryfall trend only as fallback
-        cm = next((v[1 if foil else 0] for i in b.get("card_market_ids") or [] if (v := (cmk or {}).get(i)) and v[1 if foil else 0]),
-                  None) or idx.get(sf, (None, None))[1 if foil else 0]
+        cm, cm_low = cm_prices(b, foil, cmk)
+        cm = cm or idx.get(sf, (None, None))[1 if foil else 0]
         # no Cardmarket price = no way to tell a placeholder next price (e.g. 99.999 €) from a real one: no deal
         deals = {(kl, kc): d for kl, langs in logic.lang_profiles(ls).items() for kc, conds in logic.COND_PROFILES.items()
                  if (d := logic.find_deal(ls, langs, cm, conds=conds))} if cm else {}
         recs.append({"vk": vk, "bp": bp, "name": b["name"], "sf": sf, "foil": foil, "set": exp["code"], "exp": exp["id"],
-                     "set_name": exp["name"], "price": logic.ref_price(ls), "cm": cm,
+                     "set_name": exp["name"], "price": logic.ref_price(ls), "cm": cm, "cm_low": cm_low,
                      "stock": sum(p["quantity"] for p in ls),
                      "stock_zero": sum(p["quantity"] for p in ls if logic.is_zero(p)),
                      "deals": deals})
@@ -232,7 +241,7 @@ def main(argv=None):
 
     idx, curr_names = scryfall_index(a.bulk)
     try:
-        cmk = cardmarket.avg7_index()
+        cmk = cardmarket.price_index()
     except Exception as e:  # fall back to Scryfall's trend for this run
         print(f"cardmarket price guide failed: {type(e).__name__}", file=sys.stderr)
         cmk = {}
@@ -370,7 +379,7 @@ def main(argv=None):
             {"bp": v["bp"], "set": v["set"], "set_name": v["set_name"], "price": v["now"], "cm": v["cm"], "stock": v["stock"]} for v in g]}
 
     deals = sorted(({"bp": r["bp"], "name": r["name"], "set": r["set"], "set_name": r["set_name"],
-                     "foil": r["foil"], "sf": r["sf"], "cm": r["cm"], "exp": r["exp"], "prof": kl, "pc": kc, **d}
+                     "foil": r["foil"], "sf": r["sf"], "cm": r["cm"], "cm_low": r["cm_low"], "exp": r["exp"], "prof": kl, "pc": kc, **d}
                     for r in recs for (kl, kc), d in r["deals"].items()),
                    key=lambda d: -d["saving"])
 
