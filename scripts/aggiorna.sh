@@ -23,6 +23,9 @@ else
 fi
 echo "https://github.com/$REPO/actions/runs/$run"
 
+# un run appena creato può dare 404 per qualche secondo: si aspetta che l'API lo veda (al massimo 2 minuti)
+for _ in $(seq 24); do gh run view -R $REPO "$run" --json status >/dev/null 2>&1 && break; sleep 5; done
+
 if ! gh run watch -R $REPO "$run" --exit-status --interval 30 >/dev/null; then
   echo "ERRORE: la raccolta è fallita. Passaggi falliti:"
   gh run view -R $REPO "$run" --log-failed | tail -20
@@ -37,5 +40,5 @@ if [[ "$updated" < "$start" ]]; then
   exit 1
 fi
 count() { curl -sf "$SITE/data/$1?t=$(date +%s)" | python3 -c 'import json,sys; print(len(json.load(sys.stdin)))' 2>/dev/null || echo "?"; }
-python3 -c 'import json,sys; m=json.loads(sys.argv[1]); print(f"Sito aggiornato: dati del {m[\"updated\"]} UTC, {m[\"expansions_ok\"]} set letti, {m[\"expansions_failed\"]} falliti, {m[\"deals\"]} offerte (tutte le lingue, NM+SP+MP).")' "$meta"
+python3 -c 'import json,sys; m=json.loads(sys.argv[1]); print("Sito aggiornato: dati del %s UTC, %s set letti, %s falliti, %s offerte (tutte le lingue, NM+SP+MP)." % (m["updated"], m["expansions_ok"], m["expansions_failed"], m["deals"]))' "$meta"
 echo "Hot right now: $(count hot.json) carte · sigillati: $(count sealed.json) offerte (tutti i profili di lingua)."

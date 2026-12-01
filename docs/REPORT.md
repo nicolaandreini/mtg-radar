@@ -128,5 +128,13 @@ Un push su `main` non raccoglie dati: ripubblica solo il sito con i dati esisten
   rm -rf site/data
   ```
 - **Cambiare il token**: `gh secret set CARDTRADER_TOKEN -R nicolaandreini/mtg-radar`, poi incolla il token.
-- **Lanciare una raccolta subito**: `gh workflow run collect.yml`.
+- **Lanciare una raccolta subito (aggiornamento manuale)**: `scripts/aggiorna.sh`. Lancia la raccolta (o segue quella già in corso), aspetta la fine (15-20 minuti) e controlla che il sito online abbia i dati nuovi. In Claude Code basta chiedere "aggiorna il sito" (skill `aggiorna-mtg-radar`).
+- **Cron di GitHub**: dal 30/11 GitHub non ha mai lanciato le esecuzioni pianificate (`gh run list -w collect --event schedule` è vuoto), anche con impostazioni corrette. Il 01/12 il cron è stato riscritto in forma a blocchi e alle 09:23 UTC è partita la prima esecuzione pianificata. Se torna muto (controlla con il comando sopra), serve un avvio esterno (vedi sotto, "Alternative al cron di GitHub").
 - **Vedere se un giro è fallito**: `gh run list -w collect`, poi `gh run view <id> --log-failed`.
+
+## Alternative al cron di GitHub
+- **Avvio esterno del workflow** (consigliata): un servizio a orario fisso chiama l'API `workflow_dispatch` di GitHub con un token che ha solo il permesso Actions sul repo. Il resto (raccolta, Pages) non cambia. Esempi: un Cloudflare Worker con Cron Trigger (gratuito e puntuale) o cron-job.org.
+- **Attività pianificata di Claude** (`/schedule`): un agente nel cloud lancia `gh workflow run` a orario fisso. Comodo, ma ogni esecuzione consuma utilizzo di Claude.
+- **Cron sul PC** (WSL o Windows Utilità di pianificazione): gratis, ma solo quando il PC è acceso.
+- **Spostare la raccolta fuori da GitHub** (una VM gratuita Oracle Cloud, Render o Railway cron): più lavoro, perché serve anche pubblicare i dati su Pages da lì.
+
