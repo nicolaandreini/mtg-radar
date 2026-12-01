@@ -587,7 +587,8 @@ async function moversPage() {
     ["price_chg1", T("Prezzo in salita · 24 ore"), -1, "up"], ["price_chg7", T("Prezzo in salita · 7 giorni"), -1, "up"],
     ["stock_chg1", T("Stock in calo · 24 ore"), 1, "up"], ["stock_chg7", T("Stock in calo · 7 giorni"), 1, "up"]];
   const update = () => {
-    const base = all.filter((g) => !g.stale_price && foilOk(M, g.foil) && (M.min === "" || g.price >= M.min * 100));
+    // senza prezzo Cardmarket non si distingue un annuncio segnaposto (es. 1.000 €) da un prezzo vero: fuori dai movers
+    const base = all.filter((g) => !g.stale_price && g.cm != null && foilOk(M, g.foil) && (M.min === "" || g.price >= M.min * 100));
     host.replaceChildren(...LISTS.map(([k, title, dir, cls]) => {
       const top = base.filter((g) => g[k] != null && g[k] * -dir > 0).sort((a, b) => (a[k] - b[k]) * dir).slice(0, 25);
       const st1 = k !== "stock_chg1";  // variazione dello stock rispetto al giorno prima (nella lista "stock 24 ore" è già la colonna principale)
