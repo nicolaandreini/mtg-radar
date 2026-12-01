@@ -16,7 +16,7 @@ jobs:
     timeout-minutes: 240
     environment:
       name: github-pages
-      url: ${{ steps.deploy.outputs.page_url }}
+      url: ${{ steps.deploy.outputs.page_url || steps.deploy2.outputs.page_url }}
     steps:
       - uses: actions/checkout@v7
       - name: Restore data branch
@@ -76,5 +76,13 @@ jobs:
           if [ -d state/data ]; then cp -r state/data _site/data; fi
       - uses: actions/upload-pages-artifact@v5
         with: { path: _site }
+      # GitHub's artifact list lags the upload by a moment: deploy-pages called right away can find 0 artifacts
+      - run: sleep 15
       - id: deploy
+        uses: actions/deploy-pages@v5
+        continue-on-error: true
+      - if: steps.deploy.outcome == 'failure'
+        run: sleep 30
+      - id: deploy2
+        if: steps.deploy.outcome == 'failure'
         uses: actions/deploy-pages@v5
