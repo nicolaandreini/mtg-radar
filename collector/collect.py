@@ -107,12 +107,12 @@ def deal_sets(ls, cm):
     return pick(), pick(**logic.CHEAP)
 
 
-RECHECK_S = 900  # live rechecks per run, in seconds (~8 cards/s): the rest keeps the per-expansion data
+RECHECK_S = None  # time budget for live rechecks in seconds; None = every card with a deal (~15k cards, ~30 min at 8 req/s)
 
 
 def recheck(recs, budget=RECHECK_S):
     """The per-expansion feed lags, so a sold listing can still look like a deal: every card with a deal is re-read live
-    (one call per card), English+Italian first, then all languages, best discount first, until the time budget runs out.
+    (one call per card), English+Italian first, then all languages, best discount first, until the time budget (if any) runs out.
     Returns [rechecked, cards with deals]."""
     by_bp, score = defaultdict(list), {}
     for r in recs:
@@ -120,7 +120,7 @@ def recheck(recs, budget=RECHECK_S):
         if ds:
             by_bp[r["bp"]].append(r)
             score[r["bp"]] = max([score.get(r["bp"], (False, False, 0))] + [(kl == "en+it", kl == "all", d["discount"]) for (kl, _), d in ds])
-    end = time.monotonic() + budget
+    end = time.monotonic() + budget if budget else float("inf")
 
     def one(bp):
         if time.monotonic() > end:
@@ -480,7 +480,8 @@ def main(argv=None):
     _write(out("meta.json"), _dump({"updated": now.strftime("%Y-%m-%dT%H:%M:%SZ"),
                                     "expansions_ok": len(ok_ids), "expansions_failed": failed,
                                     "variants": len(recs), "deals": sum(d["prof"] == "all" and d["pc"] == "nm-sp-mp" for d in deals),
-                                    "rechecked": rechecked}))
+                                    "rechecked": rechecked,
+                                    "finished": datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")}))
     week = update_deal_log(deal_log, deals, prices, ok_ids, now)
     _write(st("deal_log.json"), _dump(deal_log))
     _write(out("week.json"), _dump(week))

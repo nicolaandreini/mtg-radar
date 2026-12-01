@@ -19,7 +19,7 @@ else
     sleep 5
     run=$(gh run list -R $REPO -w collect.yml -e workflow_dispatch -L 1 --json databaseId --jq '.[0].databaseId')
   fi
-  echo "Raccolta lanciata (run $run). Dura circa 15-20 minuti."
+  echo "Raccolta lanciata (run $run). Dura circa 50 minuti."
 fi
 echo "https://github.com/$REPO/actions/runs/$run"
 
