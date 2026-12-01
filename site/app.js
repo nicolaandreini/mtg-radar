@@ -293,6 +293,63 @@ async function dealsPage() {
   return page;
 }
 
+// ---------- sealed ----------
+const SL = { q: "", lang: "en+it", cat: "", set: "", min: "", max: "", country: "", sort: "discount", dir: -1 };
+const CATS = { 4: T("Booster box"), 5: T("Buste"), 6: T("Set completi"), 7: T("Starter deck"), 10: T("Box a tema / extra"), 13: T("Boxed set"),
+  17: T("Mazzi precostruiti"), 23: T("Bundle / Fat pack"), 24: T("Prerelease pack"), 271: T("Tin") };
+const SEALED_COLS = [["name", T("Prodotto")], ["set_name", T("Categoria · Set")], ["price", T("Min"), 1], ["next_price", T("Prossima"), 1],
+  ["cm", () => [T("CM 7 gg · da"), cmHelp()], 1], [null, T("Lingua")], ["qty", T("Copie al min"), 1], [null, T("Spedizione")], [null, ""]];
+
+function sealedRow(d) {
+  return h("tr", {},
+    h("td", {}, h("div", { class: "who" }, h("img", { src: d.img, alt: d.name, loading: "lazy", decoding: "async", class: "sealed" }),
+      h("a", { class: "name", href: ctUrl(d.bp), target: "_blank", rel: "noopener" }, d.name))),
+    h("td", { class: "wrap2" }, h("b", {}, CATS[d.cat] || ""), h("br"), d.set_name),
+    h("td", { class: "num" }, h("b", {}, eur(d.price)), " ", discEl(d)),
+    h("td", { class: "num" }, nextCell(d, (x) => x)),
+    h("td", { class: "num" }, cmCell(d)),
+    h("td", {}, (d.lang || "–").toUpperCase()),
+    h("td", { class: "num" }, num(d.qty)),
+    h("td", {}, shipCell(d)),
+    h("td", {}, actCell(d)));
+}
+
+async function sealedPage() {
+  let all;
+  try { all = await load("sealed.json"); } catch { all = []; }
+  const intro = [h("h1", {}, T("Prodotti sigillati")),
+    h("p", { class: "sub" }, T("Buste, box, bundle, mazzi e prerelease su CardTrader Zero molto più economici della successiva offerta Zero, con almeno 3 copie Zero disponibili."))];
+  if (!all.length) return h("section", {}, ...intro, h("p", { class: "msg" }, T("Nessuna offerta sui sigillati al momento.")));
+  const sets = [...new Map(all.map((d) => [d.set, d.set_name])).entries()].sort((a, b) => a[1].localeCompare(b[1]));
+  const cats = [...new Set(all.map((d) => d.cat))].filter((c) => CATS[c]).map((c) => [String(c), CATS[c]]).sort((a, b) => a[1].localeCompare(b[1]));
+  const countries = [...new Set(all.map((d) => d.country).filter(Boolean))].map((c) => [c, countryName(c)]).sort((a, b) => a[1].localeCompare(b[1]));
+  const profs = [...new Set(all.map((d) => d.prof || "all"))].sort(sortLangs);
+  if (!profs.includes(SL.lang)) SL.lang = profs[0];
+  const body = h("tbody"), nav = h("p", { class: "pages" }), count = h("p", { class: "count" }), head = h("thead");
+  const update = () => {
+    const q = SL.q.trim().toLowerCase();
+    const items = sortItems(all.filter((d) => (d.prof || "all") === SL.lang && (!q || d.name.toLowerCase().includes(q)) &&
+      (!SL.cat || String(d.cat) === SL.cat) && (!SL.set || d.set === SL.set) && priceOk(SL, d.price) && (!SL.country || d.country === SL.country)), SL);
+    count.textContent = T("{n} offerte", { n: num(items.length) });
+    head.replaceChildren(sortHead(SL, SEALED_COLS, update));
+    pages(body, nav, items, (s) => s.map(sealedRow));
+    if (!items.length) body.replaceChildren(h("tr", {}, h("td", { colspan: SEALED_COLS.length, class: "muted" }, T("Nessuna offerta con questi filtri."))));
+  };
+  const bar = h("div", { class: "filters" },
+    field(T("Nome"), inp(SL, "q", { type: "search", placeholder: T("Cerca prodotto…") }, update)),
+    field(T("Lingua"), sel(SL, "lang", profs.map((k) => [k, langLabel(k)]), update)),
+    field(T("Categoria"), sel(SL, "cat", [["", T("Tutte")], ...cats], update)),
+    field(T("Edizione"), sel(SL, "set", [["", T("Tutte")], ...sets], update)),
+    field(T("Prezzo €"), h("span", { class: "pair" },
+      inp(SL, "min", { type: "number", min: 0, step: "any", placeholder: "min" }, update), "–",
+      inp(SL, "max", { type: "number", min: 0, step: "any", placeholder: "max" }, update))),
+    field(T("Paese venditore"), sel(SL, "country", [["", T("Tutti")], ...countries], update)));
+  const page = h("section", {}, ...intro, bar, count,
+    h("div", { class: "tablewrap" }, h("table", { class: "deals" }, head, body)), nav);
+  update();
+  return page;
+}
+
 // ---------- radar ----------
 const R = { q: "", set: "", foil: "", min: "", max: "", risk: "", fmt: "", fav: "", sort: "risk", dir: -1 };
 const FORMATS = ["standard", "pioneer", "modern", "legacy", "vintage", "pauper", "commander", "premodern"];
@@ -620,13 +677,13 @@ async function route() {
   const t = ++token;
   const hash = location.hash.slice(1) || "deals";
   const [name, ...rest] = hash.split("/");
-  const key = ["deals", "week", "radar", "movers", "events", "verify", "card"].includes(name) ? name : "deals";
+  const key = ["deals", "sealed", "week", "radar", "movers", "events", "verify", "card"].includes(name) ? name : "deals";
   document.querySelectorAll("#nav a").forEach((a) => a.classList.toggle("on", a.dataset.r === (key === "card" ? "radar" : key)));
   charts.forEach((c) => c.destroy()); charts = []; pending = [];
   app.replaceChildren(h("p", { class: "msg" }, T("Caricamento…")));
   let view;
   try {
-    view = await ({ deals: dealsPage, week: weekPage, radar: radarPage, movers: moversPage, events: eventsPage, verify: verifyPage, card: () => cardPage(decodeURIComponent(rest.join("/"))) }[key])();
+    view = await ({ deals: dealsPage, sealed: sealedPage, week: weekPage, radar: radarPage, movers: moversPage, events: eventsPage, verify: verifyPage, card: () => cardPage(decodeURIComponent(rest.join("/"))) }[key])();
   } catch (e) {
     view = errBox(e.message || "dati");
   }

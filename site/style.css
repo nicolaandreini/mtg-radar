@@ -194,3 +194,4 @@ td.wrap2 { white-space: normal; min-width: 120px; max-width: 200px; font-size: .
 .help:hover { text-decoration: none; background: var(--accent-wash); }
 .pages { display: flex; align-items: center; justify-content: center; gap: 14px; margin: 20px 0 0; color: var(--ink2); }
 .btn[disabled] { opacity: .45; cursor: default; }
+.who img.sealed { width: 50px; height: 50px; object-fit: contain; background: #fff; }

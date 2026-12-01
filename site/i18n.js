@@ -252,4 +252,24 @@ const EN = {
   "« Prec": "« Prev",
   "Succ »": "Next »",
   "Pagina {p} / {n}": "Page {p} / {n}",
+
+  // sigillati
+  "Booster box": "Booster box",
+  "Buste": "Boosters",
+  "Set completi": "Complete sets",
+  "Starter deck": "Starter deck",
+  "Box a tema / extra": "Theme / extra box",
+  "Boxed set": "Boxed set",
+  "Mazzi precostruiti": "Precon decks",
+  "Bundle / Fat pack": "Bundle / Fat pack",
+  "Prerelease pack": "Prerelease pack",
+  "Tin": "Tin",
+  "Prodotto": "Product",
+  "Categoria · Set": "Category · Set",
+  "Categoria": "Category",
+  "Prodotti sigillati": "Sealed products",
+  "Buste, box, bundle, mazzi e prerelease su CardTrader Zero molto più economici della successiva offerta Zero, con almeno 3 copie Zero disponibili.":
+    "Boosters, boxes, bundles, decks and prerelease packs on CardTrader Zero much cheaper than the next Zero listing, with at least 3 Zero copies available.",
+  "Nessuna offerta sui sigillati al momento.": "No sealed deals right now.",
+  "Cerca prodotto…": "Search product…",
 };
