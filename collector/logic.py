@@ -186,6 +186,29 @@ def diff_events(prev, curr, today):
     return sorted(out, key=lambda e: (e["type"], e["name"], e.get("format") or e.get("set")))
 
 
+HOT_N = 12
+HOT_MIN = 200       # cents
+HOT_EDH = 20000     # EDHREC rank: played in Commander
+HOT_FORMATS = ("standard", "pioneer", "modern", "pauper", "premodern")
+_LEGAL = ("legal", "restricted")
+
+
+def hot_pick(deals, names, n=HOT_N):
+    """Hot right now: en+it NM/SP deals at or below Cardmarket avg7, >= 2 euro, of cards that are legal somewhere
+    (no playtest, 30th Anniversary, gold border) and still played (EDHREC top 20k or a constructed format); one per name."""
+    best = {}
+    for d in deals:
+        leg = (names.get(d["name"]) or {}).get("leg", {})
+        edh = (names.get(d["name"]) or {}).get("edh")
+        if (d["prof"] != "en+it" or d["pc"] != "nm-sp" or d["cm"] is None or d["price"] > d["cm"] or d["price"] < HOT_MIN
+                or not any(leg.get(f) in _LEGAL for f in TRACKED_FORMATS)
+                or not ((edh and edh <= HOT_EDH) or any(leg.get(f) in _LEGAL for f in HOT_FORMATS))):
+            continue
+        if d["name"] not in best or d["discount"] > best[d["name"]]["discount"]:
+            best[d["name"]] = d
+    return sorted(best.values(), key=lambda d: -d["discount"])[:n]
+
+
 def _median(xs):
     xs = sorted(xs)
     return None if not xs else (xs[len(xs) // 2] if len(xs) % 2 else (xs[len(xs) // 2 - 1] + xs[len(xs) // 2]) / 2)

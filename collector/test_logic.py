@@ -132,6 +132,27 @@ def test_diff_events():
     assert ev({"A": C()}, {"A": C(), "B": C({"modern": "banned"}, ["z"])}) == []
 
 
+def test_hot_pick():
+    D = lambda name, price, cm, disc, prof="en+it", pc="nm-sp": {"name": name, "price": price, "cm": cm, "discount": disc,
+                                                                 "prof": prof, "pc": pc}
+    names = {"Ok": {"leg": {"modern": "legal"}, "edh": None},
+             "Edh": {"leg": {"legacy": "legal", "commander": "legal"}, "edh": 500},
+             "Old": {"leg": {"legacy": "legal"}, "edh": 25000},
+             "Play": {"leg": {}, "edh": None},
+             "Pau": {"leg": {"pauper": "legal"}, "edh": None},
+             "Pre": {"leg": {"premodern": "legal", "legacy": "legal"}, "edh": None},
+             **{f"N{i}": {"leg": {"modern": "legal"}, "edh": None} for i in range(30)}}
+    pick = lambda ds: [d["name"] for d in hot_pick(ds, names)]
+    assert pick([D("Ok", 500, 600, .5)]) == ["Ok"]
+    assert pick([D("Edh", 500, 600, .5), D("Pau", 300, 400, .6), D("Pre", 300, 400, .4)]) == ["Pau", "Edh", "Pre"]
+    assert pick([D("Old", 500, 600, .5), D("Play", 500, 600, .9), D("Unknown", 500, 600, .9)]) == []
+    assert pick([D("Ok", 199, 600, .5), D("Ok", 700, 600, .5)]) == []  # under 2 euro, above Cardmarket
+    assert pick([D("Ok", 500, None, .5), D("Ok", 500, 600, .5, pc="nm-sp-mp"), D("Ok", 500, 600, .5, prof="all")]) == []
+    two = hot_pick([D("Ok", 500, 600, .4), D("Ok", 400, 600, .7)], names)
+    assert len(two) == 1 and two[0]["discount"] == .7  # one per name, the biggest discount
+    assert len(hot_pick([D(f"N{i}", 500, 600, i / 100) for i in range(30)], names)) == 12 and hot_pick([], names) == []
+
+
 if __name__ == "__main__":
     test_ref_price()
     test_threshold()
@@ -145,4 +166,5 @@ if __name__ == "__main__":
     test_group_series()
     test_risk()
     test_diff_events()
+    test_hot_pick()
     print("ok")

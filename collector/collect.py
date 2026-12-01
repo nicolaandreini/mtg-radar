@@ -394,6 +394,7 @@ def main(argv=None):
     # radar as columns + rows: the same 63k records without repeating the keys (about half the size)
     _write(out("radar.json"), _dump({"cols": RADAR_COLS, "rows": [[r.get(c) for c in RADAR_COLS] for r in radar]}))
     _write(out("deals.json"), _dump(deals))
+    _write(out("hot.json"), _dump(logic.hot_pick(deals, curr_names)))
     _write(out("events.json"), _dump({"events": events, "upcoming": upcoming}))
     _write(out("meta.json"), _dump({"updated": now.strftime("%Y-%m-%dT%H:%M:%SZ"),
                                     "expansions_ok": len(ok_ids), "expansions_failed": failed,

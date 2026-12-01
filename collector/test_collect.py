@@ -163,6 +163,7 @@ ct.products = lambda e: {"10": [Z(1, 300, 9, mtg_language="en", condition="Near 
 collect.main(args)
 deals = json.load(open(out + "/deals.json"))
 assert deals and all(d["cm_low"] == 180 for d in deals), deals
+assert [d["name"] for d in json.load(open(out + "/hot.json"))] == ["Bolt"]  # NM, 3 < 6 euro avg7, legal in modern
 print("ok")
 
 # ---- Telegram bot: commands and alerts (pure functions, no network) ----
