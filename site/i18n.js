@@ -1,0 +1,225 @@
+// Lingua del sito: italiano (chiavi) e inglese (dizionario EN). Una chiave mancante mostra l'italiano.
+const KEY = "mtgr-lang";
+const q = new URLSearchParams(location.search).get("lang");
+if (q === "it" || q === "en") localStorage.setItem(KEY, q);
+export const LANG_UI = localStorage.getItem(KEY) || ((navigator.language || "").toLowerCase().startsWith("it") ? "it" : "en");
+export const LOC = LANG_UI === "it" ? "it-IT" : "en-GB";
+
+const seen = new Set();
+// T("Ciao {n}", {n: 3}): testo tradotto, con le variabili {k} sostituite
+export function T(it, vars) {
+  let s = LANG_UI === "it" ? it : EN[it];
+  if (s == null) {
+    s = it;
+    if (!seen.has(it)) { seen.add(it); console.warn("i18n missing:", it); }
+  }
+  return vars ? s.replace(/\{(\w+)\}/g, (_, k) => vars[k]) : s;
+}
+
+export function setLang(l) {
+  localStorage.setItem(KEY, l);
+  const u = new URL(location.href);
+  if (u.searchParams.has("lang")) { u.searchParams.delete("lang"); location.replace(u); } else location.reload();
+}
+
+const EN = {
+  // header, footer, generale
+  "Offerte Zero": "Zero deals",
+  "Sigillati": "Sealed",
+  "Storico offerte": "Deal history",
+  "Radar spike": "Spike radar",
+  "Movers": "Movers",
+  "Eventi": "Events",
+  "Verifica": "Check",
+  "Come funziona": "How it works",
+  "Sezioni": "Sections",
+  "Lingua del sito": "Site language",
+  "Caricamento…": "Loading…",
+  "Ultimo aggiornamento: …": "Last update: …",
+  "Ultimo aggiornamento: {t}": "Last update: {t}",
+  "Ultimo aggiornamento: non disponibile": "Last update: not available",
+  "Vendite stimate dalle variazioni delle offerte: sono stime, non dati reali di vendita. I link verso CardTrader contengono il referral del sito.":
+    "Sales are estimated from changes in listings: they are estimates, not real sales data. Links to CardTrader carry the site's referral code.",
+  "⚠ Dati non aggiornati da più di {h} ore: i prezzi potrebbero essere vecchi.": "⚠ Data not updated for more than {h} hours: prices may be old.",
+  "⚠ {n} edizioni non aggiornate in questo giro.": "⚠ {n} sets not updated in this run.",
+  "⚠ Impossibile leggere meta.json: i dati potrebbero non essere aggiornati.": "⚠ Cannot read meta.json: data may be out of date.",
+  "Non riesco a caricare i dati ({f}). Il collector potrebbe non aver ancora pubblicato i file: riprova tra qualche minuto.":
+    "Cannot load the data ({f}). The collector may not have published the files yet: try again in a few minutes.",
+  "Carica altri ({n})": "Load more ({n})",
+  "Aggiungi/togli dalle preferite. Per gli avvisi Telegram scrivi /segui {name} al bot.": "Add to/remove from favourites. For Telegram alerts send /segui {name} to the bot.",
+
+  // filtri
+  "Nome": "Name",
+  "Cerca carta…": "Search card…",
+  "Edizione": "Set",
+  "Tutte": "All",
+  "Tutti": "All",
+  "Foil": "Foil",
+  "Solo foil": "Foil only",
+  "Non foil": "Non-foil",
+  "Prezzo €": "Price €",
+  "Preferite": "Favourites",
+  "Solo preferite ★": "Favourites only ★",
+  "Lingua": "Language",
+  "Condizioni": "Conditions",
+  "Rispetto a Cardmarket": "Versus Cardmarket",
+  "Sotto o in linea (≤ +5%)": "Below or in line (≤ +5%)",
+  "Sconto ≥ %": "Discount ≥ %",
+  "Ordina elenco per": "Sort list by",
+  "Sconto": "Discount",
+  "Risparmio €": "Saving €",
+  "Margine su CM": "Margin on CM",
+  "Prezzo": "Price",
+  "Comm. Cardmarket %": "Cardmarket fee %",
+  "Costi CT Zero %": "CT Zero costs %",
+  "Commissione CardTrader Zero + spedizione ripartita, in % del prezzo": "CardTrader Zero fee + shared shipping, as % of price",
+  "NM + SP + MP": "NM + SP + MP",
+  "NM + SP": "NM + SP",
+  "Solo NM / Mint": "NM / Mint only",
+  "Tutte le condizioni": "All conditions",
+  "Tutte le lingue": "All languages",
+  "Inglese + italiano": "English + Italian",
+  "Solo inglese": "English only",
+  "Solo italiano": "Italian only",
+  "Solo francese": "French only",
+  "Solo tedesco": "German only",
+  "Solo spagnolo": "Spanish only",
+  "Solo portoghese": "Portuguese only",
+  "Solo giapponese": "Japanese only",
+  "Solo coreano": "Korean only",
+  "Solo russo": "Russian only",
+  "Solo cinese (sempl.)": "Chinese (simpl.) only",
+  "Solo cinese (trad.)": "Chinese (trad.) only",
+  "Solo {l}": "{l} only",
+
+  // offerte
+  "Offerte CardTrader Zero": "CardTrader Zero deals",
+  "Offerte Zero molto più economiche della successiva offerta Zero nelle lingue e condizioni scelte, con almeno 10 copie Zero disponibili. Aggiornate ogni ora.":
+    "Zero listings much cheaper than the next Zero listing in the chosen languages and conditions, with at least 10 Zero copies available. Updated every hour.",
+  "{n} offerte": "{n} deals",
+  "Nessuna offerta con questi filtri.": "No deals with these filters.",
+  "sotto Cardmarket": "below Cardmarket",
+  "⚠ condizione peggiore": "⚠ worse condition",
+  "L'offerta più economica è in condizione peggiore della seconda": "The cheapest listing is in worse condition than the next one",
+  "Risparmi": "You save",
+  "2° prezzo": "2nd price",
+  "Condizione": "Condition",
+  "Copie Zero": "Zero copies",
+  "CM media 7 gg": "CM 7-day avg",
+  "Compra →": "Buy →",
+  "Copia testo": "Copy text",
+  "Copiato ✓": "Copied ✓",
+  "Copia il testo da incollare su Telegram": "Copy the text to paste on Telegram",
+  "Copia il testo:": "Copy the text:",
+  "2ª": "2nd",
+  "{c} (2ª offerta: {n})": "{c} (2nd listing: {n})",
+  "Le 10 migliori offerte": "Top 10 deals",
+  "Lo sconto più alto sulla seconda offerta Zero, solo tra le offerte sotto o in linea con la media Cardmarket a 7 giorni (al massimo +5%).":
+    "The biggest discount on the next Zero listing, only among deals below or in line with the Cardmarket 7-day average (at most +5%).",
+  "Tutte le altre offerte": "All other deals",
+  "Carta": "Card",
+  "Margine CM": "CM margin",
+
+  // radar
+  "Rischio": "Risk",
+  "Prezzo Zero": "Zero price",
+  "Prezzo 7 gg": "Price 7d",
+  "Stock": "Stock",
+  "Stock 7 gg": "Stock 7d",
+  "Vend. 7 gg (stima)": "Sales 7d (est.)",
+  "Copertura (gg)": "Coverage (days)",
+  "EDHREC #": "EDHREC #",
+  "Stock 14 gg": "Stock 14d",
+  "Stock: da {a} a {b}": "Stock: from {a} to {b}",
+  "esaurito / prezzo ultimo noto": "sold out / last known price",
+  "dati insufficienti": "not enough data",
+  "{n} carte/versioni": "{n} cards/versions",
+  " su {n}": " of {n}",
+  "Nessuna carta con questi filtri.": "No cards with these filters.",
+  "Rischio ≥": "Risk ≥",
+  "Formato": "Format",
+  "Carte raggruppate per versione di valore simile. Il rischio (0–100) è un'euristica su copertura dello stock, calo, accelerazione delle vendite stimate, gap con Cardmarket, eventi e domanda in Commander (EDHREC). Parte dopo 3 giorni di storico.":
+    "Cards grouped by printings of similar value. Risk (0–100) is a heuristic on stock coverage, stock drop, acceleration of estimated sales, gap with Cardmarket, events and Commander demand (EDHREC). It starts after 3 days of history.",
+
+  // scheda carta
+  "Grafico non disponibile (Chart.js non caricato). Vedi la tabella dati sotto.": "Chart not available (Chart.js not loaded). See the data table below.",
+  "Carta non trovata nel radar. Potrebbe essere uscita dal catalogo: ": "Card not found in the radar. It may have left the catalogue: ",
+  "torna al radar": "back to the radar",
+  "← Radar spike": "← Spike radar",
+  "Copertura": "Coverage",
+  "{n} gg": "{n} d",
+  "Vedi su CardTrader →": "See on CardTrader →",
+  "Storico": "History",
+  "Storico non disponibile per questa carta.": "No history for this card.",
+  "Prezzo Zero vs Cardmarket": "Zero price vs Cardmarket",
+  "Prezzo minimo Zero e media Cardmarket a 7 giorni, in €.": "Lowest Zero price and Cardmarket 7-day average, in €.",
+  "Cardmarket media 7 gg": "Cardmarket 7-day avg",
+  "Copie totali in vendita (tutte le offerte).": "Total copies for sale (all listings).",
+  "Vendite stimate al giorno": "Estimated sales per day",
+  "Stima dalle variazioni delle offerte, non dati reali di vendita.": "Estimated from changes in listings, not real sales data.",
+  "Vendite stimate": "Estimated sales",
+  "Tabella dati": "Data table",
+  "Data": "Date",
+  "Versioni nel gruppo": "Printings in the group",
+  "CardTrader →": "CardTrader →",
+  "Eventi per questa carta": "Events for this card",
+  "Nessun evento negli ultimi 90 giorni.": "No events in the last 90 days.",
+
+  // eventi
+  "Ban": "Ban",
+  "Unban": "Unban",
+  "Ora legale": "Now legal",
+  "Ristampa": "Reprint",
+  "Ristampe": "Reprints",
+  "bandita": "banned",
+  "tornata legale (unban)": "legal again (unban)",
+  "ora legale": "now legal",
+  "ristampata": "reprinted",
+  "in {x}": "in {x}",
+  "{n} eventi negli ultimi 90 giorni": "{n} events in the last 90 days",
+  "Nessun evento con questi filtri.": "No events with these filters.",
+  "Tipo": "Type",
+  "Ban, unban, nuove legalità e ristampe rilevate confrontando Scryfall giorno per giorno.": "Bans, unbans, new legalities and reprints found by comparing Scryfall day by day.",
+  "Set in uscita": "Upcoming sets",
+  "Nessun set in uscita noto.": "No known upcoming sets.",
+
+  // movers
+  "Prezzo in salita · 24 ore": "Price rising · 24 hours",
+  "Prezzo in salita · 7 giorni": "Price rising · 7 days",
+  "Stock in calo · 24 ore": "Stock falling · 24 hours",
+  "Stock in calo · 7 giorni": "Stock falling · 7 days",
+  "Servono almeno 2 giorni di dati.": "At least 2 days of data are needed.",
+  "Le carte che si muovono di più: prezzo Zero in salita e stock in calo, nelle ultime 24 ore e negli ultimi 7 giorni.":
+    "The cards moving the most: Zero price rising and stock falling, over the last 24 hours and the last 7 days.",
+  "Prezzo minimo €": "Minimum price €",
+
+  // storico offerte
+  "Attiva": "Active",
+  "Venduta o ritirata": "Sold or withdrawn",
+  "Riprezzata": "Repriced",
+  "Non più offerta": "No longer a deal",
+  "{n} min": "{n} min",
+  "{h} h {m} min": "{h} h {m} min",
+  "{d} g {h} h": "{d} d {h} h",
+  "{n} offerte negli ultimi 7 giorni · {g} vendute o ritirate": "{n} deals in the last 7 days · {g} sold or withdrawn",
+  ", durata mediana {d}": ", median duration {d}",
+  "Le offerte Zero degli ultimi 7 giorni e che fine hanno fatto: quanto sono durate prima di essere vendute (o ritirate) o riprezzate.":
+    "Zero deals of the last 7 days and what happened to them: how long they lasted before being sold (or withdrawn) or repriced.",
+  "Stato": "Status",
+  "Cond. · lingua": "Cond. · language",
+  "Vista il": "Seen on",
+  "Durata": "Duration",
+
+  // verifica
+  "Giorno del rischio": "Risk day",
+  "Rischio alto: carte": "High risk: cards",
+  "variazione mediana": "median change",
+  "salite ≥ 20%": "up ≥ 20%",
+  "Rischio basso: carte": "Low risk: cards",
+  "Verifica del radar": "Radar check",
+  "Ogni giorno si annotano rischio e prezzo di 300 carte ad alto rischio (≥ 67) e 300 a basso rischio (< 34). Dopo 7 e 14 giorni si confronta il prezzo: se il radar funziona, le carte ad alto rischio salgono più delle altre. Serve a tarare i pesi del rischio.":
+    "Every day the risk and price of 300 high-risk (≥ 67) and 300 low-risk (< 34) cards are logged. After 7 and 14 days the price is compared: if the radar works, high-risk cards rise more than the others. This is used to tune the risk weights.",
+  "{n} giorni annotati": "{n} days logged",
+  "Dopo {n} giorni": "After {n} days",
+  "Disponibile dopo {n} giorni di dati con il rischio calcolato.": "Available after {n} days of data with risk computed.",
+};

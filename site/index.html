@@ -5,6 +5,9 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>MTG Radar — Offerte CardTrader Zero e spike di prezzo</title>
 <meta name="description" content="Offerte CardTrader Zero sotto prezzo e radar degli spike di prezzo per le carte Magic.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Space+Grotesk:wght@500;700&display=swap">
 <link rel="stylesheet" href="style.css">
 <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.7/dist/chart.umd.min.js" defer></script>
 <script type="module" src="app.js"></script>
@@ -13,22 +16,25 @@
 <header class="top">
   <div class="wrap top-in">
     <a class="brand" href="#deals"><span class="logo" aria-hidden="true">◆</span> MTG Radar</a>
-    <nav id="nav" aria-label="Sezioni">
-      <a href="#deals" data-r="deals">Offerte Zero</a>
-      <a href="#week" data-r="week">Storico offerte</a>
-      <a href="#radar" data-r="radar">Radar spike</a>
-      <a href="#movers" data-r="movers">Movers</a>
-      <a href="#events" data-r="events">Eventi</a>
-      <a href="#verify" data-r="verify">Verifica</a>
+    <nav id="nav" aria-label="Sezioni" data-t-aria="Sezioni">
+      <a href="#deals" data-r="deals" data-t="Offerte Zero">Offerte Zero</a>
+      <a href="#week" data-r="week" data-t="Storico offerte">Storico offerte</a>
+      <a href="#radar" data-r="radar" data-t="Radar spike">Radar spike</a>
+      <a href="#movers" data-r="movers" data-t="Movers">Movers</a>
+      <a href="#events" data-r="events" data-t="Eventi">Eventi</a>
+      <a href="#verify" data-r="verify" data-t="Verifica">Verifica</a>
     </nav>
+    <div class="langsw" id="langsw" role="group" aria-label="Lingua del sito" data-t-aria="Lingua del sito">
+      <button type="button" data-l="it">IT</button><button type="button" data-l="en">EN</button>
+    </div>
   </div>
 </header>
-<main id="app" class="wrap" aria-live="polite"><p class="msg">Caricamento…</p></main>
+<main id="app" class="wrap" aria-live="polite"><p class="msg" data-t="Caricamento…">Caricamento…</p></main>
 <footer class="foot">
   <div class="wrap">
-    <p id="updated">Ultimo aggiornamento: …</p>
+    <p id="updated" data-t="Ultimo aggiornamento: …">Ultimo aggiornamento: …</p>
     <p id="stale" class="warn" hidden></p>
-    <p class="muted">Vendite stimate dalle variazioni delle offerte: sono stime, non dati reali di vendita. I link verso CardTrader contengono il referral del sito.</p>
+    <p class="muted" data-t="Vendite stimate dalle variazioni delle offerte: sono stime, non dati reali di vendita. I link verso CardTrader contengono il referral del sito.">Vendite stimate dalle variazioni delle offerte: sono stime, non dati reali di vendita. I link verso CardTrader contengono il referral del sito.</p>
   </div>
 </footer>
 <noscript><p class="msg">Questo sito richiede JavaScript.</p></noscript>
