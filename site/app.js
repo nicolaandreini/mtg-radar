@@ -797,17 +797,38 @@ async function route() {
   if (key === "how" && rest[0]) document.getElementById("how-" + rest[0])?.scrollIntoView();
 }
 
+// banner sotto l'header: età dei dati e prossimo aggiornamento (Worker Cloudflare al minuto 17 UTC, dati online ~20 minuti dopo)
+let META_T = null;
+function ago(t) {
+  const rtf = new Intl.RelativeTimeFormat(LOC, { numeric: "auto" }), m = Math.round((t - Date.now()) / 60e3);
+  return Math.abs(m) < 60 ? rtf.format(m, "minute") : Math.abs(m) < 2880 ? rtf.format(Math.round(m / 60), "hour") : rtf.format(Math.round(m / 1440), "day");
+}
+function upText() {
+  if (META_T == null) return;
+  const hm = { hour: "2-digit", minute: "2-digit" }, next = new Date();
+  next.setUTCMinutes(37, 0, 0);
+  if (next <= Date.now()) next.setUTCHours(next.getUTCHours() + 1);
+  const age = Date.now() - META_T;
+  document.getElementById("upbar").className = "upbar " + (age < 90 * 60e3 ? "ok" : age < STALE_H * 3600e3 ? "late" : "old");
+  document.getElementById("updated").textContent =
+    T("Dati aggiornati {ago} ({t})", { ago: ago(META_T), t: new Date(META_T).toLocaleString(LOC, { dateStyle: "short", timeStyle: "short" }) }) +
+    " · " + (age < 90 * 60e3 ? "" : T("⚠ in ritardo: l'aggiornamento orario non è arrivato") + " · ") +
+    T("prossimo aggiornamento verso le {n}", { n: next.toLocaleTimeString(LOC, hm) });
+}
 async function footer() {
   const u = document.getElementById("updated"), s = document.getElementById("stale");
+  delete cache["meta.json"];  // la pagina resta aperta: si rilegge meta.json a ogni giro
   try {
     const m = await load("meta.json");
-    const t = Date.parse(m.updated);
-    u.textContent = T("Ultimo aggiornamento: {t}", { t: new Date(t).toLocaleString(LOC, { dateStyle: "short", timeStyle: "short" }) });
+    META_T = Date.parse(m.updated);
+    upText();
     const warn = [];
-    if (Date.now() - t > STALE_H * 3600e3) warn.push(T("⚠ Dati non aggiornati da più di {h} ore: i prezzi potrebbero essere vecchi.", { h: STALE_H }));
+    if (Date.now() - META_T > STALE_H * 3600e3) warn.push(T("⚠ Dati non aggiornati da più di {h} ore: i prezzi potrebbero essere vecchi.", { h: STALE_H }));
     if (m.expansions_failed > 0) warn.push(T("⚠ {n} edizioni non aggiornate in questo giro.", { n: num(m.expansions_failed) }));
-    if (warn.length) { s.hidden = false; s.textContent = warn.join(" "); }
+    s.hidden = !warn.length; s.textContent = warn.join(" ");
   } catch {
+    META_T = null;
+    document.getElementById("upbar").className = "upbar old";
     u.textContent = T("Ultimo aggiornamento: non disponibile");
     s.hidden = false; s.textContent = T("⚠ Impossibile leggere meta.json: i dati potrebbero non essere aggiornati.");
   }
@@ -827,3 +848,5 @@ document.querySelectorAll("#langsw button").forEach((b) => {
 window.addEventListener("hashchange", route);
 route();
 footer();
+setInterval(upText, 60e3);
+setInterval(footer, 5 * 60e3);

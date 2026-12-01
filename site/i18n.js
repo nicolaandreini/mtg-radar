@@ -36,7 +36,9 @@ const EN = {
   "Lingua del sito": "Site language",
   "Caricamento…": "Loading…",
   "Ultimo aggiornamento: …": "Last update: …",
-  "Ultimo aggiornamento: {t}": "Last update: {t}",
+  "Dati aggiornati {ago} ({t})": "Data updated {ago} ({t})",
+  "prossimo aggiornamento verso le {n}": "next update around {n}",
+  "⚠ in ritardo: l'aggiornamento orario non è arrivato": "⚠ late: the hourly update has not arrived",
   "Ultimo aggiornamento: non disponibile": "Last update: not available",
   "Vendite stimate dalle variazioni delle offerte: sono stime, non dati reali di vendita. I link verso CardTrader contengono il referral del sito.":
     "Sales are estimated from changes in listings: they are estimates, not real sales data. Links to CardTrader carry the site's referral code.",

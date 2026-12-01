@@ -118,6 +118,16 @@ summary { cursor: pointer; color: var(--accent-ink); font-weight: 600; }
 .msg { text-align: center; color: var(--ink2); padding: 56px 20px; border: 1px dashed #d3d7de; border-radius: var(--r); background: var(--soft); }
 .msg.err { color: var(--bad-ink); background: var(--bad-bg); border-color: #f4c6c6; }
 
+/* banner aggiornamento */
+.upbar { font-size: .85rem; padding: 7px 0; border-bottom: 1px solid var(--line); background: var(--soft); color: var(--ink2); }
+.upbar .dot { display: inline-block; width: 9px; height: 9px; border-radius: 50%; margin-right: 8px; background: #9aa0a6; vertical-align: 0; }
+.upbar.ok .dot { background: var(--good); }
+.upbar.late { background: var(--warn-bg); color: var(--warn-ink); }
+.upbar.late .dot { background: #d99a00; }
+.upbar.old { background: var(--bad-bg); color: var(--bad-ink); font-weight: 600; }
+.upbar.old .dot { background: var(--bad-ink); }
+.upbar .warn { margin-left: 8px; }
+
 /* footer */
 .foot { border-top: 1px solid var(--line); background: var(--soft); padding: 20px 0; font-size: .85rem; color: var(--ink2); }
 .foot p { margin: 2px 0; }
