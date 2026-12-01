@@ -671,19 +671,118 @@ async function verifyPage() {
   return page;
 }
 
+// ---------- come funziona ----------
+// testi lunghi: versione IT ed EN affiancate (i valori seguono le costanti di collector/logic.py)
+const HOW = [
+  { id: "zero", it: ["Cos'è CardTrader Zero",
+    "Zero è il servizio di CardTrader che raccoglie gli acquisti da più venditori in un'unica spedizione. Il sito considera solo le offerte Zero, perché puoi metterle nello stesso pacco senza pagare una spedizione per ogni venditore."],
+    en: ["What CardTrader Zero is",
+    "Zero is CardTrader's service that bundles purchases from several sellers into one shipment. The site only looks at Zero listings, because they can go in the same parcel without paying shipping for each seller."] },
+  { id: "deals", it: ["Come si trova un'offerta",
+    "Per ogni carta (e versione foil o non foil) il sito confronta l'offerta Zero più economica con la seconda offerta Zero più economica, tra le lingue e le condizioni che scegli nei filtri. È un'offerta se:",
+    ["risparmi almeno 2 € rispetto alla seconda offerta;",
+     "lo sconto è almeno il 37% per una carta da 2 €, e la soglia scende fino al 15% per una carta da 50 € o più;",
+     "ci sono almeno 10 copie Zero tra quelle confrontate (3 per i prodotti sigillati);",
+     "la seconda offerta non costa più di 3 volte la media Cardmarket: così si escludono i prezzi messi a caso;",
+     "la copia più economica costa almeno 0,50 €. Le copie sotto 0,50 € restano comunque nel confronto: se esiste una copia più economica, la carta non è un affare."],
+    "Le carte senza prezzo Cardmarket non generano offerte."],
+    en: ["How a deal is found",
+    "For each card (and foil or non-foil version) the site compares the cheapest Zero listing with the next cheapest Zero listing, among the languages and conditions you pick in the filters. It is a deal if:",
+    ["you save at least €2 compared with the next listing;",
+     "the discount is at least 37% for a €2 card, and the threshold falls to 15% for a card of €50 or more;",
+     "there are at least 10 Zero copies among those compared (3 for sealed products);",
+     "the next listing costs no more than 3 times the Cardmarket average: this rules out random placeholder prices;",
+     "the cheapest copy costs at least €0.50. Copies under €0.50 still count in the comparison: if a cheaper copy exists, the card is not a deal."],
+    "Cards with no Cardmarket price never produce deals."] },
+  { id: "hot", it: ["Hot right now",
+    "La striscia in cima alla home mostra fino a 12 offerte scelte così:",
+    ["offerta in inglese o italiano, in condizione NM o SP;",
+     "prezzo di almeno 2 € e non sopra la media Cardmarket a 7 giorni;",
+     "carta legale in almeno un formato (Standard, Pioneer, Modern, Legacy, Vintage, Pauper, Commander, Premodern): così si escludono playtest, 30th Anniversary, bordo oro e simili;",
+     "carta ancora giocata: tra le prime 20.000 su EDHREC, oppure legale in Standard, Pioneer, Modern, Pauper o Premodern;",
+     "una sola offerta per carta, ordinate per sconto."]],
+    en: ["Hot right now",
+    "The strip at the top of the home page shows up to 12 deals chosen like this:",
+    ["English or Italian listing, in NM or SP condition;",
+     "price of at least €2 and not above the Cardmarket 7-day average;",
+     "card legal in at least one format (Standard, Pioneer, Modern, Legacy, Vintage, Pauper, Commander, Premodern): this rules out playtest cards, 30th Anniversary, gold border and the like;",
+     "card still played: in the EDHREC top 20,000, or legal in Standard, Pioneer, Modern, Pauper or Premodern;",
+     "one deal per card, sorted by discount."]] },
+  { id: "reference", it: ["Prezzi Cardmarket",
+    "Il sito usa il listino pubblico di Cardmarket, aggiornato ogni giorno.",
+    ["CM 7 gg: la media dei prezzi di vendita degli ultimi 7 giorni per quella stampa (foil o non foil). Se manca, si usa il trend di Cardmarket.",
+     "da: il prezzo più basso in vendita su Cardmarket, in qualsiasi lingua e condizione. Può essere una copia rovinata o in un'altra lingua, quindi è solo un riferimento.",
+     "sotto Cardmarket: il prezzo Zero è sotto l'80% della media a 7 giorni."]],
+    en: ["Cardmarket prices",
+    "The site uses Cardmarket's public price guide, updated daily.",
+    ["CM 7d: the average sale price over the last 7 days for that printing (foil or non-foil). If missing, the Cardmarket trend is used.",
+     "from: the lowest price listed on Cardmarket, in any language and condition. It may be a damaged copy or another language, so it is only a reference.",
+     "below Cardmarket: the Zero price is under 80% of the 7-day average."]] },
+  { id: "table", it: ["Le colonne della tabella",
+    "",
+    ["Min: il prezzo dell'offerta Zero più economica e lo sconto sulla successiva.",
+     "Prossima: il prezzo della seconda offerta Zero, quanto risparmi e di quanto è più cara in %. \"vs NM\" indica che la seconda offerta è in un'altra condizione.",
+     "Copie al min: quante copie ha l'offerta più economica.",
+     "Spedizione: il paese del venditore; ⚡1-Day indica i venditori 1-Day Ready di CardTrader.",
+     "Margine: media CM 7 gg × (1 − commissione Cardmarket) − prezzo Zero × (1 + costi CT Zero). Le due percentuali si cambiano nei filtri.",
+     "⚠ condizione peggiore: la copia più economica è MP o peggio, e in condizione peggiore della seconda."]],
+    en: ["The table columns",
+    "",
+    ["Min: the price of the cheapest Zero listing and the discount on the next one.",
+     "Next best: the price of the next Zero listing, how much you save and how much more it costs in %. \"vs NM\" means the next listing is in another condition.",
+     "# at min: how many copies the cheapest listing has.",
+     "Delivery: the seller's country; ⚡1-Day marks CardTrader 1-Day Ready sellers.",
+     "Margin: CM 7-day average × (1 − Cardmarket fee) − Zero price × (1 + CT Zero costs). Both percentages can be changed in the filters.",
+     "⚠ worse condition: the cheapest copy is MP or worse, and in worse condition than the next one."]] },
+  { id: "radar", it: ["Radar spike e vendite stimate",
+    "Il radar raggruppa le ristampe di valore simile e dà a ogni gruppo un rischio di spike da 0 a 100, calcolato dopo 3 giorni di dati. I pesi sono: copertura dello stock 25, calo dello stock in 7 giorni 25, accelerazione delle vendite 20, distanza da Cardmarket 10, eventi (ban, unban, ristampe) 10, domanda in Commander (EDHREC) 10.",
+    "Le vendite sono stimate dalle offerte: copie calate più metà delle copie delle offerte sparite. Sono stime, non vendite reali. La pagina Verifica controlla nel tempo se le carte ad alto rischio salgono davvero."],
+    en: ["Spike radar and estimated sales",
+    "The radar groups reprints of similar value and gives each group a spike risk from 0 to 100, computed after 3 days of data. The weights are: stock coverage 25, stock drop over 7 days 25, sales acceleration 20, gap with Cardmarket 10, events (bans, unbans, reprints) 10, Commander demand (EDHREC) 10.",
+    "Sales are estimated from listings: copies that dropped plus half the copies of listings that vanished. They are estimates, not real sales. The Check page tracks over time whether high-risk cards actually rise."] },
+  { id: "update", it: ["Aggiornamenti e avvisi",
+    "Il sito legge tutte le espansioni Magic di CardTrader ogni ora, ma CardTrader aggiorna i dati del marketplace circa una volta al giorno. Un'offerta può essere già venduta quando la vedi.",
+    "Il bot Telegram t.me/MTG_radar_bot manda le nuove migliori offerte e avvisi sulle carte che segui (/segui nome carta)."],
+    en: ["Updates and alerts",
+    "The site reads every Magic expansion on CardTrader every hour, but CardTrader refreshes marketplace data about once a day. A deal may already be sold when you see it.",
+    "The Telegram bot t.me/MTG_radar_bot sends new top deals and alerts on the cards you follow (/segui card name). The bot speaks Italian."] },
+  { id: "faq", it: ["Domande frequenti",
+    "",
+    ["Perché un'offerta è sparita? Qualcuno l'ha comprata, il venditore l'ha ritirata o ha cambiato prezzo. Lo Storico offerte mostra che fine hanno fatto.",
+     "È il prezzo più basso ovunque? No: è il prezzo Zero più basso su CardTrader. Confrontalo con Cardmarket usando le colonne CM.",
+     "Cosa vuol dire ⚠? Che la copia più economica è in condizione peggiore (MP o peggio) della seconda: lo sconto è in parte dovuto alla condizione.",
+     "Il sito è collegato a CardTrader? No, è un progetto indipendente. I link verso CardTrader contengono un codice referral che sostiene il sito senza costi per te."]],
+    en: ["FAQ",
+    "",
+    ["Why did a deal disappear? Someone bought it, or the seller withdrew it or changed the price. The Deal history page shows what happened to it.",
+     "Is it the lowest price anywhere? No: it is the lowest Zero price on CardTrader. Compare it with Cardmarket using the CM columns.",
+     "What does ⚠ mean? The cheapest copy is in worse condition (MP or worse) than the next one: part of the discount comes from the condition.",
+     "Is the site linked to CardTrader? No, it is an independent project. Links to CardTrader carry a referral code that supports the site at no cost to you."]] },
+];
+
+function howPage() {
+  const L = LANG_UI === "it" ? "it" : "en";
+  return h("section", { class: "how" },
+    h("h1", {}, T("Come funziona")),
+    h("nav", { class: "toc" }, HOW.map((s) => h("a", { href: "#how/" + s.id }, s[L][0]))),
+    HOW.map((s) => h("section", { id: "how-" + s.id },
+      h("h2", {}, s[L][0]),
+      s[L].slice(1).map((x) => (Array.isArray(x) ? h("ul", {}, x.map((li) => h("li", {}, li))) : x && h("p", {}, x))))));
+}
+
 // ---------- router & footer ----------
 let token = 0;
 async function route() {
   const t = ++token;
   const hash = location.hash.slice(1) || "deals";
   const [name, ...rest] = hash.split("/");
-  const key = ["deals", "sealed", "week", "radar", "movers", "events", "verify", "card"].includes(name) ? name : "deals";
+  const key = ["deals", "sealed", "how", "week", "radar", "movers", "events", "verify", "card"].includes(name) ? name : "deals";
   document.querySelectorAll("#nav a").forEach((a) => a.classList.toggle("on", a.dataset.r === (key === "card" ? "radar" : key)));
   charts.forEach((c) => c.destroy()); charts = []; pending = [];
   app.replaceChildren(h("p", { class: "msg" }, T("Caricamento…")));
   let view;
   try {
-    view = await ({ deals: dealsPage, sealed: sealedPage, week: weekPage, radar: radarPage, movers: moversPage, events: eventsPage, verify: verifyPage, card: () => cardPage(decodeURIComponent(rest.join("/"))) }[key])();
+    view = await ({ deals: dealsPage, sealed: sealedPage, how: howPage, week: weekPage, radar: radarPage, movers: moversPage, events: eventsPage, verify: verifyPage, card: () => cardPage(decodeURIComponent(rest.join("/"))) }[key])();
   } catch (e) {
     view = errBox(e.message || "dati");
   }
@@ -691,6 +790,7 @@ async function route() {
   app.replaceChildren(view);
   pending.forEach((f) => f()); pending = [];
   window.scrollTo(0, 0);
+  if (key === "how" && rest[0]) document.getElementById("how-" + rest[0])?.scrollIntoView();
 }
 
 async function footer() {

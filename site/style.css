@@ -195,3 +195,8 @@ td.wrap2 { white-space: normal; min-width: 120px; max-width: 200px; font-size: .
 .pages { display: flex; align-items: center; justify-content: center; gap: 14px; margin: 20px 0 0; color: var(--ink2); }
 .btn[disabled] { opacity: .45; cursor: default; }
 .who img.sealed { width: 50px; height: 50px; object-fit: contain; background: #fff; }
+/* come funziona */
+.how { max-width: 820px; }
+.how .toc { display: flex; flex-wrap: wrap; gap: 6px 14px; margin: 12px 0 8px; font-size: .9rem; }
+.how section { scroll-margin-top: 76px; }
+.how li { margin: 4px 0; }
