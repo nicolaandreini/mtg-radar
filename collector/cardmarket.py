@@ -1,4 +1,4 @@
-"""Cardmarket public price guide for Magic: {idProduct: (avg7, avg7_foil, low, low_foil)} in cents."""
+"""Cardmarket public price guide for Magic: {idProduct: (avg7, avg7_foil, low, low_foil, trend, trend_foil)} in cents."""
 import json
 import urllib.request
 
@@ -6,10 +6,10 @@ URL = "https://downloads.s3.cardmarket.com/productCatalog/priceGuide/price_guide
 
 
 def index(guides):
-    """avg7 falls back to trend (sealed products often have no 7-day average); low = cheapest listing, any condition."""
+    """trend is the fallback when no id has a 7-day average (sealed products often lack one); low = cheapest listing, any condition."""
     c = lambda v: round(v * 100) if v else None
-    return {g["idProduct"]: (c(g.get("avg7") or g.get("trend")), c(g.get("avg7-foil") or g.get("trend-foil")),
-                             c(g.get("low")), c(g.get("low-foil"))) for g in guides}
+    return {g["idProduct"]: (c(g.get("avg7")), c(g.get("avg7-foil")), c(g.get("low")), c(g.get("low-foil")),
+                             c(g.get("trend")), c(g.get("trend-foil"))) for g in guides}
 
 
 def price_index():

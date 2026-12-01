@@ -84,11 +84,14 @@ def _foil(p):
 
 
 def cm_prices(b, foil, cmk):
-    """(avg7, low) in cents from the first Cardmarket id of blueprint b with an avg7 for this finish; (None, None) if none."""
-    for i in b.get("card_market_ids") or []:
-        v = (cmk or {}).get(i)
-        if v and v[1 if foil else 0]:
-            return v[1 if foil else 0], v[3 if foil else 2]
+    """(reference, low) in cents for this finish: the first Cardmarket id of blueprint b with a 7-day average,
+    else the first with a trend; (None, None) if none."""
+    f = 1 if foil else 0
+    vals = [v for i in b.get("card_market_ids") or [] if (v := (cmk or {}).get(i))]
+    for k in (f, 4 + f):  # avg7, then trend
+        for v in vals:
+            if v[k]:
+                return v[k], v[2 + f]
     return None, None
 
 

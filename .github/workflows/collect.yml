@@ -46,6 +46,7 @@ jobs:
           python3 collector/test_collect.py
           node site/ref.test.mjs
           cp site/app.js /tmp/app.mjs && node --check /tmp/app.mjs  # parse the site as an ES module
+          cp site/i18n.js /tmp/i18n.mjs && node --check /tmp/i18n.mjs  # every page imports it: a typo would blank the site
       - name: Collect
         if: github.event_name != 'push'
         env:

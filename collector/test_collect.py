@@ -23,7 +23,7 @@ cards = [{"id": "s1", "name": "Bolt", "set": "aaa", "prices": {"eur": "1.00"}, "
 with open(bulk, "w") as f:
     f.write("\n".join(json.dumps(c) for c in cards))  # mtime = today, so no download
 scryfall.upcoming_sets = lambda t: []
-cardmarket.price_index = lambda: {77: (250, None, 180, None)}  # Cardmarket avg7 beats the Scryfall trend
+cardmarket.price_index = lambda: {77: (250, None, 180, None, None, None)}  # Cardmarket avg7 beats the Scryfall trend
 ct.magic_expansions = lambda: [{"id": 1, "code": "aaa", "name": "A"}, {"id": 2, "code": "bbb", "name": "B"}]
 ct.single_card_category_id = lambda: 9
 ct.blueprints = lambda e: [{"id": 10 * e, "category_id": 9, "name": ["", "Bolt", "Shock"][e], "scryfall_id": {1: "s1", 2: "s3"}[e], "card_market_ids": {1: [], 2: [77]}[e]}]
@@ -153,7 +153,7 @@ assert [(x["gid"], x["price"], x["bp"], x.get("stale_price")) for x in r] == [("
 # (i) new data: Cardmarket "from" price (cm_low), hot right now, sealed products
 st, out = D + "/st3", D + "/out3"
 args = ["--state", st, "--out", out, "--bulk", bulk]
-cardmarket.price_index = lambda: {77: (600, None, 180, None), 88: (5000, None, 4500, None)}
+cardmarket.price_index = lambda: {77: (600, None, 180, None, None, None), 88: (None, None, 4500, None, 5000, None)}
 ct.magic_expansions = lambda: [{"id": 1, "code": "aaa", "name": "A"}]
 ct.blueprints = lambda e: [{"id": 10, "category_id": 9, "name": "Bolt", "scryfall_id": "s1", "card_market_ids": [77]},
                           {"id": 11, "category_id": 4, "name": "A Box", "scryfall_id": None, "card_market_ids": [88],
@@ -174,6 +174,11 @@ assert any(x["name"] == "A Box" and x["prof"] == "all" and x["price"] == 3000 an
            and x["qty"] == 1 for x in s), s
 assert all(x["name"] != "A Playmat" for x in s)  # accessories are not sealed products
 assert {g["name"] for g in load_radar()} == {"Bolt"} and not any(k.startswith(("11:", "12:")) for k in hist())
+# (j) Cardmarket reference: avg7 from any id beats a trend-only id; trend only when no id has avg7
+cmk = {1: (None, None, 100, None, 300, None), 2: (250, None, 180, None, 260, None)}
+assert collect.cm_prices({"card_market_ids": [1, 2]}, False, cmk) == (250, 180)
+assert collect.cm_prices({"card_market_ids": [1]}, False, cmk) == (300, 100)
+assert collect.cm_prices({"card_market_ids": [3]}, False, cmk) == (None, None)
 print("ok")
 
 # ---- Telegram bot: commands and alerts (pure functions, no network) ----

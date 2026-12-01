@@ -157,7 +157,7 @@ def test_cm_index():
     from cardmarket import index
     g = [{"idProduct": 1, "avg7": 2.5, "avg7-foil": None, "trend-foil": 9.99, "low": 1.8, "low-foil": 5},
          {"idProduct": 2, "avg7": None, "trend": 262.86, "low": 199}]  # sealed: often no avg7, only trend
-    assert index(g) == {1: (250, 999, 180, 500), 2: (26286, None, 19900, None)}
+    assert index(g) == {1: (250, None, 180, 500, None, 999), 2: (None, None, 19900, None, 26286, None)}
 
 
 if __name__ == "__main__":
