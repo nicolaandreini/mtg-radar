@@ -419,8 +419,21 @@ def main(argv=None):
     # radar as columns + rows: the same 63k records without repeating the keys (about half the size)
     _write(out("radar.json"), _dump({"cols": RADAR_COLS, "rows": [[r.get(c) for c in RADAR_COLS] for r in radar]}))
     _write(out("deals.json"), _dump(deals))
-    _write(out("cheap.json"), _dump(flat("cheap")))
+    cheap = flat("cheap")
+    # New deals: when each deal listing (any page, any profile) was first seen; "" = already there before tracking began.
+    # ponytail: a listing in an expansion that failed this run drops out and comes back as new; fine while failures are rare
+    fs_path = st("first_seen.json")
+    prev_fs = _load(fs_path, None)
+    iso = now.strftime("%Y-%m-%dT%H:%M:%SZ")
+    first = {str(d["product_id"]): (prev_fs.get(str(d["product_id"]), iso) if prev_fs is not None else "") for d in deals + cheap}
+    _write(fs_path, _dump(first))
+    newest = lambda ds, lo: logic.hot_pick([dict(d, first=first[str(d["product_id"])]) for d in ds if first[str(d["product_id"])]],
+                                           curr_names, lo=lo, newest=True)
+    _write(out("cheap.json"), _dump(cheap))
     _write(out("hot.json"), _dump(logic.hot_pick(deals, curr_names)))
+    _write(out("hot_cheap.json"), _dump(logic.hot_pick(cheap, curr_names, lo=0)))
+    _write(out("new.json"), _dump(newest(deals, logic.HOT_MIN)))
+    _write(out("new_cheap.json"), _dump(newest(cheap, 0)))
     _write(out("sealed.json"), _dump(sorted(sealed, key=lambda d: -d["saving"])))
     _write(out("events.json"), _dump({"events": events, "upcoming": upcoming}))
     _write(out("meta.json"), _dump({"updated": now.strftime("%Y-%m-%dT%H:%M:%SZ"),

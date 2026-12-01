@@ -175,6 +175,14 @@ assert any(x["name"] == "A Box" and x["prof"] == "all" and x["price"] == 3000 an
            and x["qty"] == 1 for x in s), s
 assert all(x["name"] != "A Playmat" for x in s)  # accessories are not sealed products
 assert {g["name"] for g in load_radar()} == {"Bolt"} and not any(k.startswith(("11:", "12:")) for k in hist())
+# new deals: the first run knows no previous deals (nothing is new), then a new listing is a new deal
+assert json.load(open(out + "/new.json")) == [] and json.load(open(out + "/hot_cheap.json")) == [] == json.load(open(out + "/new_cheap.json"))
+collect.main(args)
+assert json.load(open(out + "/new.json")) == []  # same listings: not new
+ct.products = lambda e: {"10": [Z(9, 300, 9, mtg_language="en", condition="Near Mint"), Z(2, 1000, 1, mtg_language="en", condition="Near Mint")]}
+collect.main(args)
+nw = json.load(open(out + "/new.json"))
+assert [(d["name"], d["product_id"]) for d in nw] == [("Bolt", 9)] and nw[0]["first"], nw
 # (j) Cardmarket reference: avg7 from any id beats a trend-only id; trend only when no id has avg7
 cmk = {1: (None, None, 100, None, 300, None), 2: (250, None, 180, None, 260, None)}
 assert collect.cm_prices({"card_market_ids": [1, 2]}, False, cmk) == (250, 180)

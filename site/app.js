@@ -227,32 +227,39 @@ function hotTile(d) {
     h("div", { class: "art" }, img(d.sf, d.name, "normal"), h("span", { class: "off" }, "−" + Math.round(d.discount * 100) + "%")),
     h("div", { class: "nm" }, d.name),
     h("div", { class: "set" }, d.set_name, d.foil ? " · " + T("Foil") : ""),
-    h("div", { class: "p" }, h("b", {}, eur(d.price)), " ", h("s", { title: T("Riferimento Cardmarket (media 7 gg, o trend se manca)") }, eur(d.cm))));
+    h("div", { class: "p" }, h("b", {}, eur(d.price)), " ", h("s", { title: T("Riferimento Cardmarket (media 7 gg, o trend se manca)") }, eur(d.cm))),
+    d.first ? h("div", { class: "set" }, T("comparsa {t}", { t: new Date(d.first).toLocaleString(LOC, { dateStyle: "short", timeStyle: "short" }) })) : null);
 }
-// Hot right now: hot.json (scelte dal collector); se manca o è vuoto, niente striscia
-async function hotStrip() {
+// strisce scorrevoli (scelte dal collector): Hot right now, New deals e le versioni sotto 2 €.
+// Se il file manca o è vuoto: niente striscia, oppure il messaggio `empty`
+async function hotStrip(file, title, desc, empty) {
   let hot;
-  try { hot = await load("hot.json"); } catch { return null; }
-  if (!hot.length) return null;
+  try { hot = await load(file); } catch { hot = []; }
+  if (!hot.length && !empty) return null;
   const strip = h("div", { class: "hot" }, hot.map(hotTile));
   const go = (dir) => strip.scrollBy({ left: dir * strip.clientWidth * 0.9, behavior: "smooth" });
   return h("section", { class: "hotbox" },
-    h("div", { class: "hothead" }, h("h2", {}, T("Hot right now")),
-      h("div", { class: "arrows" },
+    h("div", { class: "hothead" }, h("h2", {}, title),
+      hot.length ? h("div", { class: "arrows" },
         h("button", { type: "button", class: "arrow", "aria-label": T("Indietro"), onclick: () => go(-1) }, "«"),
-        h("button", { type: "button", class: "arrow", "aria-label": T("Avanti"), onclick: () => go(1) }, "»"))),
-    h("p", { class: "muted small" }, T("Carte NM o SP da almeno 2 €, al prezzo di riferimento Cardmarket o sotto, e giocate in almeno un formato. Una per carta, in inglese o italiano.")),
-    strip);
+        h("button", { type: "button", class: "arrow", "aria-label": T("Avanti"), onclick: () => go(1) }, "»")) : null),
+    h("p", { class: "muted small" }, desc),
+    hot.length ? strip : h("p", { class: "muted" }, empty));
 }
+const strips = (cheap) => cheap
+  ? [hotStrip("hot_cheap.json", T("Hot sotto 2 €"), T("Carte NM o SP sotto 2 €, al prezzo di riferimento Cardmarket o sotto, e giocate in almeno un formato. Una per carta, in inglese o italiano.")),
+     hotStrip("new_cheap.json", T("New deals sotto 2 €"), T("Le offerte sotto 2 € comparse per ultime, le più recenti prima, con le stesse regole di Hot."), T("Nessuna offerta nuova per ora."))]
+  : [hotStrip("hot.json", T("Hot right now"), T("Carte NM o SP da almeno 2 €, al prezzo di riferimento Cardmarket o sotto, e giocate in almeno un formato. Una per carta, in inglese o italiano.")),
+     hotStrip("new.json", T("New deals"), T("Le offerte comparse per ultime, le più recenti prima, con le stesse regole di Hot right now."), T("Nessuna offerta nuova per ora."))];
 
 const DEAL_COLS = [["name", T("Carta")], ["set_name", T("Espansione")], ["price", T("Min"), 1], ["next_price", T("Prossima"), 1],
   ["cm", () => [T("CM 7 gg · da"), cmHelp()], 1], [null, T("Cond / Lingua")], ["margin", T("Margine"), 1], [null, ""]];
 const yesNo = [["", T("Tutte")], ["1", T("Sì")]];
 
-// cheap = pagina "Sotto 2 €": stessa tabella, dati cheap.json, filtri propri e niente Hot right now
+// cheap = pagina "Sotto 2 €": stessa tabella, dati cheap.json, filtri e strisce proprie
 async function dealsPage(cheap = false) {
   const S = cheap ? DC : D;
-  const [all, hot] = await Promise.all([load(cheap ? "cheap.json" : "deals.json").catch(() => []), cheap ? null : hotStrip()]);
+  const [all, ...hot] = await Promise.all([load(cheap ? "cheap.json" : "deals.json").catch(() => []), ...strips(cheap)]);
   const sets = [...new Map(all.map((d) => [d.set, d.set_name])).entries()].sort((a, b) => a[1].localeCompare(b[1]));
   const countries = [...new Set(all.map((d) => d.country).filter(Boolean))].map((c) => [c, countryName(c)]).sort((a, b) => a[1].localeCompare(b[1]));
   const body = h("tbody"), nav = h("p", { class: "pages" }), count = h("p", { class: "count" }), head = h("thead");
@@ -294,7 +301,7 @@ async function dealsPage(cheap = false) {
     h("p", { class: "sub" }, cheap
       ? T("Carte da 0,10 a 1,99 € su CardTrader Zero, almeno il 37% sotto la successiva offerta Zero e con almeno 0,30 € di risparmio, con almeno 10 copie Zero disponibili. Aggiornate ogni ora.")
       : T("Offerte Zero molto più economiche della successiva offerta Zero nelle lingue e condizioni scelte, con almeno 10 copie Zero disponibili. Aggiornate ogni ora.")),
-    ...(hot ? [hot] : []),
+    ...hot,
     filterBar(S, update, sets, extra), count,
     h("div", { class: "tablewrap" }, h("table", { class: "deals" }, head, body)),
     nav);

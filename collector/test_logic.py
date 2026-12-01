@@ -37,6 +37,16 @@ def test_cheap():
     assert find_deal([L(1, 80), L(2, 160)], min_copies=1) is None  # main deals unchanged: saving under 2 euro
 
 
+def test_hot_new():
+    names = {"A": {"leg": {"modern": "legal"}}, "B": {"leg": {"modern": "legal"}}}
+    mk = lambda name, price, disc, first: {"name": name, "prof": "en+it", "pc": "nm-sp", "cm": 1000, "price": price,
+                                           "discount": disc, "first": first}
+    ds = [mk("A", 150, .5, "t1"), mk("B", 120, .4, "t2"), mk("A", 100, .6, "t0")]
+    assert hot_pick(ds, names) == []  # main hot: from 2 euro
+    assert [(d["name"], d["discount"]) for d in hot_pick(ds, names, lo=0)] == [("A", .6), ("B", .4)]
+    assert [(d["name"], d["first"]) for d in hot_pick(ds, names, lo=0, newest=True)] == [("B", "t2"), ("A", "t1")]
+
+
 def test_threshold():
     assert deal_threshold(1) == 0.37
     assert deal_threshold(50) == 0.15
@@ -186,6 +196,7 @@ if __name__ == "__main__":
     test_ref_price()
     test_placeholder()
     test_cheap()
+    test_hot_new()
     test_threshold()
     test_deal()
     test_deal_guards()

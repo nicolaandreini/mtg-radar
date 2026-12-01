@@ -37,6 +37,17 @@ const EN = {
   "Caricamento…": "Loading…",
   "Ultimo aggiornamento: …": "Last update: …",
   "Sotto 2 €": "Under €2",
+  "Hot sotto 2 €": "Hot under €2",
+  "New deals sotto 2 €": "New deals under €2",
+  "New deals": "New deals",
+  "comparsa {t}": "listed {t}",
+  "Nessuna offerta nuova per ora.": "No new deals for now.",
+  "Carte NM o SP sotto 2 €, al prezzo di riferimento Cardmarket o sotto, e giocate in almeno un formato. Una per carta, in inglese o italiano.":
+    "NM or SP cards under €2, at or below the Cardmarket reference price, and played in at least one format. One per card, in English or Italian.",
+  "Le offerte sotto 2 € comparse per ultime, le più recenti prima, con le stesse regole di Hot.":
+    "The latest deals under €2, newest first, with the same rules as Hot.",
+  "Le offerte comparse per ultime, le più recenti prima, con le stesse regole di Hot right now.":
+    "The latest deals, newest first, with the same rules as Hot right now.",
   "Offerte sotto 2 €": "Deals under €2",
   "Carte da 0,10 a 1,99 € su CardTrader Zero, almeno il 37% sotto la successiva offerta Zero e con almeno 0,30 € di risparmio, con almeno 10 copie Zero disponibili. Aggiornate ogni ora.":
     "Cards from €0.10 to €1.99 on CardTrader Zero, at least 37% below the next Zero listing and saving at least €0.30, with at least 10 Zero copies available. Updated every hour.",

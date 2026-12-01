@@ -214,20 +214,22 @@ HOT_FORMATS = ("standard", "pioneer", "modern", "pauper", "premodern")
 _LEGAL = ("legal", "restricted")
 
 
-def hot_pick(deals, names, n=HOT_N):
+def hot_pick(deals, names, n=HOT_N, lo=HOT_MIN, newest=False):
     """Hot right now: en+it NM/SP deals at or below Cardmarket avg7, >= 2 euro, of cards that are legal somewhere
-    (no playtest, 30th Anniversary, gold border) and still played (EDHREC top 20k or a constructed format); one per name."""
+    (no playtest, 30th Anniversary, gold border) and still played (EDHREC top 20k or a constructed format); one per name.
+    lo: minimum price in cents (0 for the under-2-euro page). newest: rank by d["first"] (first seen), then discount."""
+    rank = (lambda d: (d["first"], d["discount"])) if newest else (lambda d: d["discount"])
     best = {}
     for d in deals:
         leg = (names.get(d["name"]) or {}).get("leg", {})
         edh = (names.get(d["name"]) or {}).get("edh")
-        if (d["prof"] != "en+it" or d["pc"] != "nm-sp" or d["cm"] is None or d["price"] > d["cm"] or d["price"] < HOT_MIN
+        if (d["prof"] != "en+it" or d["pc"] != "nm-sp" or d["cm"] is None or d["price"] > d["cm"] or d["price"] < lo
                 or not any(leg.get(f) in _LEGAL for f in TRACKED_FORMATS)
                 or not ((edh and edh <= HOT_EDH) or any(leg.get(f) in _LEGAL for f in HOT_FORMATS))):
             continue
-        if d["name"] not in best or d["discount"] > best[d["name"]]["discount"]:
+        if d["name"] not in best or rank(d) > rank(best[d["name"]]):
             best[d["name"]] = d
-    return sorted(best.values(), key=lambda d: -d["discount"])[:n]
+    return sorted(best.values(), key=rank, reverse=True)[:n]
 
 
 def _median(xs):
