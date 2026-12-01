@@ -1,4 +1,4 @@
-# MTG Radar — report di lavoro (30/11/2026)
+# MTG Radar — report di lavoro (30/11/2026, aggiornato 01/12/2026)
 
 Documento per riprendere il progetto e fare modifiche. Il progetto completo è in `docs/design.md`; il piano di implementazione in `docs/superpowers/plans/2026-11-30-mtg-radar.md`.
 
@@ -30,10 +30,11 @@ Un push su `main` non raccoglie dati: ripubblica solo il sito con i dati esisten
 | `collector/logic.py` | Funzioni pure: `ref_price`, `deal_threshold`, `find_deal`, `estimate_sales`, `group_variants`, `group_series`, `risk_score`, `diff_events`. **Qui stanno le soglie da tarare.** |
 | `collector/ct.py` | Client API CardTrader (limite 8 richieste/s, ritentativi) |
 | `collector/scryfall.py` | Download del file Scryfall e dei set in uscita |
-| `collector/cardmarket.py` | Listino prezzi pubblico Cardmarket (media 7 giorni) |
+| `collector/cardmarket.py` | Listino prezzi pubblico Cardmarket: media 7 giorni (o trend se manca) e prezzo "da" (`low`) |
 | `collector/collect.py` | Orchestrazione: legge lo stato, raccoglie, scrive JSON e stato |
 | `collector/test_logic.py`, `test_collect.py` | Test offline (`python3 collector/test_logic.py` deve stampare `ok`) |
-| `site/index.html`, `app.js`, `style.css` | Il sito: HTML/CSS/JS senza build, grafici con Chart.js da CDN |
+| `site/index.html`, `app.js`, `style.css` | Il sito: HTML/CSS/JS senza build, grafici con Chart.js da CDN, font Inter + Space Grotesk da Google Fonts |
+| `site/i18n.js` | Lingua IT/EN: `T("testo italiano")` cerca la traduzione nel dizionario `EN`; se manca mostra l'italiano e scrive `i18n missing:` in console. La pagina "Come funziona" ha i testi IT/EN affiancati in `HOW` (`app.js`) |
 | `site/ref.js` | `withRef(url)`: aggiunge `share_code=nicolaninoandreini` (`?` o `&`). Tutti i link CardTrader passano da qui |
 | `site/shard.js` | Calcola in quale file di storico sta una carta |
 
@@ -48,11 +49,16 @@ Un push su `main` non raccoglie dati: ripubblica solo il sito con i dati esisten
   - Le offerte sotto 0,50 € sono escluse, ma le copie sotto 0,50 € restano nel confronto: se esiste una copia più economica, la carta non è un affare.
   - Badge "⚠ condizione peggiore" se la più economica è MP o peggio ed è in condizione peggiore della seconda.
   - Badge "sotto Cardmarket" se prezzo < 80% della media CM a 7 giorni.
-- **Cardmarket**: media a 7 giorni (`avg7` / `avg7-foil`) dal listino pubblico di Cardmarket (`collector/cardmarket.py`), collegata tramite `card_market_ids` di CardTrader. Se manca, si usa il trend di Scryfall.
-- **Pagina offerte**: in cima le 10 migliori, sotto l'elenco compatto a righe di tutte le altre.
-  - Le 10 migliori sono quelle con lo sconto più alto sulla seconda offerta Zero, tra quelle con prezzo ≤ media Cardmarket 7 gg + 5% (`CM_TOL` in `app.js` e in `notify.py`).
-  - Il filtro "Rispetto a Cardmarket" (predefinito "sotto o in linea") vale anche per l'elenco.
+- **Cardmarket**: media a 7 giorni (`avg7` / `avg7-foil`) dal listino pubblico di Cardmarket (`collector/cardmarket.py`), collegata tramite `card_market_ids` di CardTrader. Se manca si usa il trend di Cardmarket, poi quello di Scryfall. Il prezzo "da" (`cm_low`) è il minimo su Cardmarket in qualsiasi lingua e condizione.
+- **Pagina offerte (home, dal 01/12)**: in cima la striscia **Hot right now**, poi i filtri a tendina e la tabella a pagine da 50.
+  - **Hot right now** (`hot_pick` in `logic.py` → `hot.json`): al massimo 12 offerte, una per carta, ordinate per sconto. Profilo Inglese + italiano e NM/SP; prezzo ≥ 2 € e ≤ media CM 7 gg; carta legale in almeno un formato tracciato; EDHREC ≤ 20.000 oppure legale in Standard, Pioneer, Modern, Pauper o Premodern (`HOT_*` in `logic.py`).
+  - Tabella: Carta · Espansione · Min · Prossima (+€ · +%, "vs NM") · CM 7 gg · da · Cond/Lingua · Copie al min · Spedizione (paese, ⚡1-Day) · Margine · Compra / Copia testo. Le intestazioni ordinano la tabella.
+  - Ordinamento predefinito "Migliori": prima le offerte con prezzo ≤ media CM 7 gg + 5% (`CM_TOL` in `app.js` e in `notify.py`), poi sconto più alto. Il filtro "Rispetto a Cardmarket" (predefinito "sotto o in linea") resta.
+  - Filtri nuovi: paese venditore, solo 1-Day Ready, nascondi ⚠ condizione peggiore.
   - Il bot usa la stessa regola per la sua top 10.
+- **Sigillati** (`sealed.json`, pagina `#sealed`): stesse regole delle offerte sulle categorie CardTrader `SEALED_CATS` (`collect.py`: booster box, buste, set completi, starter, box a tema, boxed set, precostruiti, bundle, prerelease, tin), senza condizione, minimo 3 copie Zero (`MIN_COPIES_SEALED`). Non entrano nel radar, nello storico né negli avvisi del bot.
+- **Lingua EN/IT**: pulsante in alto a destra, salvato nel browser; `?lang=en` o `?lang=it` nell'indirizzo la imposta. "Copia testo" resta sempre in italiano.
+- **Come funziona** (`#how`, sezioni `#how/reference` ecc.): spiegazione delle regole e FAQ. Se cambi una soglia in `logic.py`, aggiorna anche il testo in `HOW` (`app.js`).
 - **Radar**: colonne "Prezzo 7 gg" e "Stock 7 gg" (variazione % tra il valore più vecchio e il più recente degli ultimi 7 giorni). Le espansioni sono mostrate con il nome per intero.
 - **Vendite stimate**: cali di quantità + 0,5 × quantità delle offerte sparite. Se nello stesso giorno ci sono due giri, le vendite si sommano.
 - **Gruppi (ristampe accorpate)**: stesso nome e stesso foil, prezzi consecutivi entro il rapporto `GROUP_RATIO = 1.25`.
