@@ -181,6 +181,22 @@ def risk_score(series, events, today, edh=None):
     return round(max(0, min(100, sum(WEIGHTS[k] * s[k] for k in WEIGHTS))))
 
 
+# resale potential: a 30% share in Vintage (few players) is worth less than in Modern
+FORMAT_WEIGHTS = {"modern": 1, "standard": 1, "pioneer": 0.8, "legacy": 0.8, "pauper": 0.6, "vintage": 0.4}
+FULL_SHARE = 0.25  # share of decks that counts as fully played
+FULL_SALES = 20    # estimated sales over 7 days that count as fully liquid
+
+
+def resale_score(meta, edh, sales7):
+    """0-100: how easily a card resells. meta {format: [share, copies]} (MTGGoldfish), edh = EDHREC rank,
+    sales7 = estimated sales of its radar group (None: no group, e.g. under 0,30 euro)."""
+    played = max([FORMAT_WEIGHTS.get(f, 0) * min(1, q / FULL_SHARE) for f, (q, _) in (meta or {}).items()]
+                 + [_clamp(1 - math.log(edh / 200) / math.log(100)) if edh else 0])  # top 200 = 1, 2000 = 0.5, 20000 = 0
+    if sales7 is None:
+        return round(100 * played)
+    return round(100 * (0.75 * played + 0.25 * min(1, sales7 / FULL_SALES)))
+
+
 TRACKED_FORMATS = ["standard", "pioneer", "modern", "legacy", "vintage", "pauper", "commander", "premodern"]
 
 

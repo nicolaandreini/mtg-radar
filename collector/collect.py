@@ -13,6 +13,7 @@ from datetime import date, datetime, timedelta, timezone
 
 import cardmarket
 import ct
+import goldfish
 import logic
 import notify
 import scryfall
@@ -263,6 +264,7 @@ def main(argv=None):
     st = lambda f: os.path.join(a.state, f)
 
     idx, curr_names = scryfall_index(a.bulk)
+    staples = goldfish.daily(st("staples.json"), today)
     try:
         cmk = cardmarket.price_index()
     except Exception as e:  # fall back to Scryfall's trend for this run
@@ -359,7 +361,7 @@ def main(argv=None):
         upcoming = []
 
     # radar
-    radar, shards, bp_gid = [], defaultdict(dict), {}
+    radar, shards, bp_gid, vk_sales = [], defaultdict(dict), {}, {}
     def last_price(vk):
         return next((x[1] for x in reversed(history.get(vk, [])) if x[1] is not None), None)
 
@@ -398,12 +400,22 @@ def main(argv=None):
             rec["stale_price"] = True  # whole group sold out: last known price
         radar.append(rec)
         bp_gid.update((v["bp"], gid) for v in g)
+        vk_sales.update((v["vk"], sales7) for v in g)
         # the card page reads only its shard: radar record + recent series + members
         shards[shard_of(cheap["name"])][gid] = {"radar": rec, "series": [x for x in series if x[0] >= site_cut], "members": [
             {"bp": v["bp"], "set": v["set"], "set_name": v["set_name"], "price": v["now"], "cm": v["cm"], "stock": v["stock"]} for v in g]}
 
+    def play(r):
+        """Resale potential of a deal: formats where the card is played (share, copies), EDHREC rank, its group's sales."""
+        meta, edh, sales7 = staples.get(goldfish.key(r["name"])), curr_names.get(r["name"], {}).get("edh"), vk_sales.get(r["vk"])
+        p = {"rv": logic.resale_score(meta, edh, sales7), "edh": edh, "sales7": sales7}
+        if meta:
+            p["meta"] = sorted(([f, q, c] for f, (q, c) in meta.items()), key=lambda x: -x[1])
+        return p
+
     flat = lambda k: sorted(({"bp": r["bp"], "name": r["name"], "set": r["set"], "set_name": r["set_name"],
-                              "foil": r["foil"], "sf": r["sf"], "cm": r["cm"], "cm_low": r["cm_low"], "exp": r["exp"], "prof": kl, "pc": kc, **d}
+                              "foil": r["foil"], "sf": r["sf"], "cm": r["cm"], "cm_low": r["cm_low"], "exp": r["exp"], "prof": kl, "pc": kc,
+                              **play(r), **d}
                              for r in recs for (kl, kc), d in r[k].items()),
                             key=lambda d: -d["saving"])
     deals = flat("deals")

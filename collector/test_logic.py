@@ -145,6 +145,15 @@ def test_risk():
     assert risk_score(hot, [{"date": "2026-01-05", "type": "unban"}], "2026-01-10") > r
 
 
+def test_resale():
+    assert resale_score(None, None, None) == 0
+    assert resale_score(None, 200, None) == 100 and resale_score(None, 2000, None) == 50 and resale_score(None, 20000, None) == 0
+    assert resale_score({"modern": [0.25, 4]}, None, None) == 100
+    assert resale_score({"vintage": [0.5, 4]}, None, None) == 40  # small format weighs less
+    assert resale_score({"modern": [0.125, 2]}, None, 20) == round(100 * (0.75 * 0.5 + 0.25))
+    assert resale_score(None, 50, 0) == 75  # known zero sales pull it down
+
+
 def C(leg=None, sets=()):
     return {"leg": leg or {}, "sets": list(sets)}
 
@@ -209,6 +218,7 @@ if __name__ == "__main__":
     test_group_variants()
     test_group_series()
     test_risk()
+    test_resale()
     test_diff_events()
     test_hot_pick()
     test_cm_index()

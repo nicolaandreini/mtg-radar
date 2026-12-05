@@ -67,6 +67,7 @@ def daily(path, today):
         print(f"goldfish failed: {type(e).__name__}", file=sys.stderr)
         return prev.get("cards", {})
     tmp = path + ".tmp"
+    os.makedirs(os.path.dirname(path) or ".", exist_ok=True)
     with open(tmp, "w", encoding="utf-8") as f:
         json.dump({"date": today, "cards": cards}, f, separators=(",", ":"), ensure_ascii=False)
     os.replace(tmp, path)
