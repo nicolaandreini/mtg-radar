@@ -85,6 +85,7 @@ td.num, th.num { text-align: right; font-variant-numeric: tabular-nums; }
 .risk { display: inline-block; min-width: 44px; text-align: center; font-weight: 700; padding: 3px 10px; border-radius: 999px; background: var(--soft); color: var(--ink); }
 .risk.mid { background: var(--warn-bg); color: var(--warn-ink); }
 .risk.hi { background: var(--bad-bg); color: var(--bad-ink); }
+.risk.ok { background: #e6f4ea; color: var(--good); }  /* rivendibilità alta: buona notizia, non un allarme */
 .risk.na { font-weight: 500; font-size: .8rem; color: var(--ink2); background: transparent; padding: 0; }
 .spark { display: block; }
 .spark polyline { fill: none; stroke: var(--accent); stroke-width: 2; stroke-linejoin: round; stroke-linecap: round; }
@@ -163,9 +164,6 @@ input.fee { width: 90px; }
 .movers .box { border: 1px solid var(--line); border-radius: var(--r); padding: 4px 14px 10px; box-shadow: var(--shadow); }
 .movers h2 { font-size: 1rem; }
 .movers table { width: 100%; }
-.badge.st-ok { background: #e6f4ea; color: var(--good); }
-.badge.st-gone { background: var(--bad-bg); color: var(--bad-ink); }
-.badge.st-warn { background: var(--warn-bg); color: var(--warn-ink); }
 @media (max-width: 700px) { .movers { grid-template-columns: 1fr; } }
 .acts { display: flex; gap: 6px; }
 
@@ -199,6 +197,7 @@ h1 { letter-spacing: -.02em; }
 table.deals td small { display: block; font-size: .75rem; color: var(--ink2); font-weight: 400; }
 table.deals td small.vs { color: var(--warn-ink); font-weight: 600; }
 td.wrap2 { white-space: normal; min-width: 120px; max-width: 200px; font-size: .85rem; color: var(--ink2); }
+td.rv { white-space: normal; min-width: 130px; max-width: 170px; }  /* formati, EDH e vendite vanno a capo */
 .badge.day { margin-left: 6px; background: #fff7e0; color: var(--warn-ink); border-color: #f3dca0; }
 .help { display: inline-grid; place-items: center; width: 16px; height: 16px; margin-left: 4px; border-radius: 999px; border: 1px solid currentColor; font-size: .65rem; text-transform: none; }
 .help:hover { text-decoration: none; background: var(--accent-wash); }

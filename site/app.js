@@ -113,7 +113,7 @@ function pager(host, more, items, add) {
 }
 
 // ---------- deals ----------
-const D = { q: "", set: "", foil: "", min: "", max: "", disc: "", lang: "en+it", cond: "nm-sp-mp", fav: "", vscm: "le",
+const D = { q: "", set: "", foil: "", min: "", max: "", disc: "", rv: "", lang: "en+it", cond: "nm-sp-mp", fav: "", vscm: "le",
   country: "", oneday: "", nowarn: "", sort: "best", dir: -1 };
 const DC = { ...D };  // filtri della pagina "Sotto 2 €"
 // "in linea con Cardmarket": prezzo Zero al massimo il 5% sopra la media CM a 7 giorni
@@ -201,6 +201,12 @@ const nextCell = (d, c) => [eur(d.next_price),
 const cmCell = (d) => [eur(d.cm), d.cm_low != null && h("small", { class: "sub2" }, T("da {p}", { p: eur(d.cm_low) }))];
 const shipCell = (d) => [countryName(d.country), d.one_day && h("span", { class: "badge day", title: "CardTrader 1-Day Ready" }, "⚡1-Day")];
 const cmHelp = () => h("a", { class: "help", href: "#how/reference", onclick: (e) => e.stopPropagation(), title: T("Media Cardmarket a 7 giorni e prezzo più basso su Cardmarket (qualsiasi lingua e condizione). Clicca per i dettagli.") }, "?");
+// rivendibilità (collector: logic.resale_score): punteggio, formati in cui è giocata (MTGGoldfish), EDHREC, vendite stimate
+const FMT_AB = { standard: "STD", pioneer: "PIO", modern: "MOD", legacy: "LEG", vintage: "VIN", pauper: "PAU" };
+const rvCell = (d) => d.rv == null ? "–" : [h("span", { class: "risk" + (d.rv >= 67 ? " ok" : d.rv >= 34 ? " mid" : "") }, d.rv),
+  h("small", { class: "sub2" }, [...(d.meta || []).map(([f, q, c]) => `${FMT_AB[f] || f.toUpperCase()} ${Math.round(q * 100)}% ×${num(c, 1)}`),
+    d.edh != null && "EDH #" + num(d.edh), d.sales7 != null && T("{n} vend./7 gg", { n: num(d.sales7, 1) })].filter(Boolean).map((x) => x.replace(/ /g, "\u00a0")).join(" · "))];  // a capo solo tra le parti
+const rvHelp = () => h("a", { class: "help", href: "#how/resale", onclick: (e) => e.stopPropagation(), title: T("Quanto è facile rivendere la carta (0-100): formati in cui è giocata, posizione EDHREC e vendite stimate. Clicca per i dettagli.") }, "?");
 const actCell = (d) => h("div", { class: "acts" }, h("a", { class: "btn sm", href: ctUrl(d.bp), target: "_blank", rel: "noopener" }, T("Compra →")), tgBtn(d, "btn sm ghost"));
 
 function dealRow(d) {
@@ -219,6 +225,7 @@ function dealRow(d) {
     h("td", { class: "num" }, cmCell(d)),
     h("td", {}, `${c(d.condition)} · ${(d.lang || "").toUpperCase()}`),
     h("td", { class: "num" }, marginEl(d)),
+    h("td", { class: "num rv" }, rvCell(d)),
     h("td", {}, actCell(d)));
 }
 
@@ -253,7 +260,7 @@ const strips = (cheap) => cheap
      hotStrip("new.json", T("New deals"), T("Le offerte comparse per ultime, le più recenti prima, con le stesse regole di Hot right now."), T("Nessuna offerta nuova per ora."))];
 
 const DEAL_COLS = [["name", T("Carta")], ["set_name", T("Espansione")], ["price", T("Min"), 1], ["next_price", T("Prossima"), 1],
-  ["cm", () => [T("CM 7 gg · da"), cmHelp()], 1], [null, T("Cond / Lingua")], ["margin", T("Margine"), 1], [null, ""]];
+  ["cm", () => [T("CM 7 gg · da"), cmHelp()], 1], [null, T("Cond / Lingua")], ["margin", T("Margine"), 1], ["rv", () => [T("Rivendibilità"), rvHelp()], 1], [null, ""]];
 const yesNo = [["", T("Tutte")], ["1", T("Sì")]];
 
 // cheap = pagina "Sotto 2 €": stessa tabella, dati cheap.json, filtri e strisce proprie
@@ -263,14 +270,14 @@ async function dealsPage(cheap = false) {
   const sets = [...new Map(all.map((d) => [d.set, d.set_name])).entries()].sort((a, b) => a[1].localeCompare(b[1]));
   const countries = [...new Set(all.map((d) => d.country).filter(Boolean))].map((c) => [c, countryName(c)]).sort((a, b) => a[1].localeCompare(b[1]));
   const body = h("tbody"), nav = h("p", { class: "pages" }), count = h("p", { class: "count" }), head = h("thead");
-  const sortSel = sel(S, "sort", [["best", T("Migliori")], ["discount", T("Sconto")], ["saving", T("Risparmio €")], ["margin", T("Margine su CM")],
+  const sortSel = sel(S, "sort", [["best", T("Migliori")], ["discount", T("Sconto")], ["saving", T("Risparmio €")], ["margin", T("Margine su CM")], ["rv", T("Rivendibilità")],
     ["price", T("Prezzo")], ["next_price", T("Prossima offerta")], ["cm", T("CM media 7 gg")], ["name", T("Nome")], ["set_name", T("Espansione")]],
     () => { S.dir = ASC.has(S.sort) ? 1 : -1; update(); });
   const update = () => {
     const q = S.q.trim().toLowerCase();
     const items = sortItems(all.filter((d) =>
       (d.prof || "all") === S.lang && (d.pc || "all") === S.cond && (!q || d.name.toLowerCase().includes(q)) && (!S.set || d.set === S.set) && foilOk(S, d.foil) &&
-      priceOk(S, d.price) && (S.disc === "" || d.discount * 100 >= S.disc) && favOk(S, d.name) && (S.vscm !== "le" || cmOk(d)) &&
+      priceOk(S, d.price) && (S.disc === "" || d.discount * 100 >= S.disc) && (S.rv === "" || (d.rv != null && d.rv >= S.rv)) && favOk(S, d.name) && (S.vscm !== "le" || cmOk(d)) &&
       (!S.country || d.country === S.country) && (!S.oneday || d.one_day) && (!S.nowarn || !d.cond_warning)), S);
     count.textContent = T("{n} offerte", { n: num(items.length) });
     sortSel.value = S.sort;
@@ -286,6 +293,7 @@ async function dealsPage(cheap = false) {
     field(T("Condizioni"), sel(S, "cond", CONDS, update)),
     field(T("Rispetto a Cardmarket"), sel(S, "vscm", [["le", T("Sotto o in linea (≤ +5%)")], ["", T("Tutte")]], update)),
     field(T("Sconto ≥ %"), inp(S, "disc", { type: "number", min: 0, max: 100, placeholder: "0" }, update)),
+    field(T("Rivendibilità ≥"), inp(S, "rv", { type: "number", min: 0, max: 100, placeholder: "0" }, update)),
     field(T("Paese venditore"), sel(S, "country", [["", T("Tutti")], ...countries], update)),
     field(T("Solo 1-Day Ready"), sel(S, "oneday", yesNo, update)),
     field(T("Nascondi ⚠ condizione peggiore"), sel(S, "nowarn", [["", T("No")], ["1", T("Sì")]], update)),
@@ -714,6 +722,18 @@ const HOW = [
      "Seller country and 1-Day Ready only (filters): where the seller ships from, and CardTrader 1-Day Ready sellers. On the Sealed page they are also columns, together with the copies available at the minimum price.",
      "Margin: CM 7-day average × (1 − Cardmarket fee) − Zero price × (1 + CT Zero costs). Both percentages can be changed in the filters.",
      "⚠ worse condition: the cheapest copy is MP or worse, and in worse condition than the next one."]] },
+  { id: "resale", it: ["Rivendibilità",
+    "Un punteggio da 0 a 100 che dice quanto è facile rivendere la carta. Sotto il numero: i formati in cui è giocata (% dei mazzi e copie medie per mazzo), la posizione su EDHREC e le vendite stimate su CardTrader negli ultimi 7 giorni.",
+    ["Competitivo: la % di mazzi che giocano la carta secondo le staples di MTGGoldfish (Standard, Pioneer, Modern, Legacy, Vintage, Pauper). Il 25% dei mazzi vale il massimo. I formati pesano in modo diverso: Modern e Standard 1, Pioneer e Legacy 0,8, Pauper 0,6, Vintage 0,4 (meno giocatori).",
+     "Commander: posizione EDHREC. Le prime 200 carte valgono il massimo, la 2.000ª la metà, dalla 20.000ª in giù zero.",
+     "Si prende il valore più alto tra competitivo e Commander: vale il 75% del punteggio. Il restante 25% sono le vendite stimate negli ultimi 7 giorni (20 o più = massimo). Le carte sotto 0,30 € non hanno vendite stimate e il punteggio usa solo la giocabilità.",
+     "MTGGoldfish elenca solo le circa 150 carte più giocate di ogni formato e si legge una volta al giorno: una carta fuori da quelle liste vale \"non giocata\" in quel formato."]],
+    en: ["Resale potential",
+    "A score from 0 to 100 telling how easily the card resells. Under the number: the formats where it is played (% of decks and average copies per deck), its EDHREC rank and the estimated sales on CardTrader over the last 7 days.",
+    ["Constructed: the % of decks playing the card according to MTGGoldfish staples (Standard, Pioneer, Modern, Legacy, Vintage, Pauper). 25% of decks scores the maximum. Formats weigh differently: Modern and Standard 1, Pioneer and Legacy 0.8, Pauper 0.6, Vintage 0.4 (fewer players).",
+     "Commander: EDHREC rank. The top 200 cards score the maximum, rank 2,000 half, rank 20,000 and below zero.",
+     "The higher of constructed and Commander counts for 75% of the score. The other 25% is the estimated sales over the last 7 days (20 or more = maximum). Cards under €0.30 have no estimated sales and the score uses playability only.",
+     "MTGGoldfish lists only the ~150 most played cards of each format and is read once a day: a card outside those lists counts as \"not played\" in that format."]] },
   { id: "radar", it: ["Radar spike e vendite stimate",
     "Il radar raggruppa le ristampe di valore simile e dà a ogni gruppo un rischio di spike da 0 a 100, calcolato dopo 3 giorni di dati. I pesi sono: copertura dello stock 25, calo dello stock in 7 giorni 25, accelerazione delle vendite 20, distanza da Cardmarket 10, eventi (ban, unban, ristampe) 10, domanda in Commander (EDHREC) 10. Il rischio si calcola solo per i gruppi con almeno 20 copie negli ultimi 7 giorni: con meno copie una sola vendita sembra uno spike. Radar e Movers mostrano all'inizio solo questi gruppi (filtro \"Stock minimo\").",
     "Le vendite sono stimate dalle offerte: copie calate più metà delle copie delle offerte sparite. Sono stime, non vendite reali. La pagina Verifica controlla nel tempo se le carte ad alto rischio salgono davvero."],
