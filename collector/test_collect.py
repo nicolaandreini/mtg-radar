@@ -21,6 +21,9 @@ def _offline(bp):  # live rechecks: off unless a section stubs them
 
 
 ct.blueprint_products = _offline
+import goldfish
+FETCH = goldfish.fetch_staples  # the real one, tested at the end with a fake page reader
+goldfish.fetch_staples = lambda: {"bolt": {"modern": [0.26, 3.5]}}  # no network in collect.main
 
 D = tempfile.mkdtemp()
 bulk, st, out = D + "/bulk.json", D + "/st", D + "/out"
@@ -231,4 +234,33 @@ assert set(al) == {"deal:9", f"risk:{g['gid']}", f"stock:{g['gid']}:2026-12-01",
 assert "share_code=nicolaninoandreini" in al["deal:9"]  # referral on every CardTrader link
 cfg["risk_min"] = 90
 assert f"risk:{g['gid']}" not in dict(notify.alerts(cfg, [g], [], "2026-12-01"))
+print("ok")
+
+# ---- MTGGoldfish staples ----
+row = ("<tr><td class='text-end'>1</td><td class='col-card'><span><a data-card-id=\"Mishra's Bauble [BRO]\" href='/x'>"
+       "Mishra&#39;s Bauble</a></span></td><td class='responsive-column'></td><td class='text-end'>25%</td><td class='text-end'>4.0</td></tr>")
+assert goldfish.parse("<table>" + row + "</table>") == [("Mishra's Bauble", 0.25, 4.0)]
+assert goldfish.parse("<html>nothing</html>") == []
+assert goldfish.key("Delver of Secrets // Insectile Aberration") == goldfish.key("Delver of Secrets") == "delver of secrets"
+p = D + "/staples.json"
+goldfish.fetch_staples = lambda: {"x": {"modern": [0.3, 4.0]}}
+assert goldfish.daily(p, "2026-12-05") == {"x": {"modern": [0.3, 4.0]}}
+goldfish.fetch_staples = lambda: (_ for _ in ()).throw(ValueError("blocked"))
+assert goldfish.daily(p, "2026-12-05") == {"x": {"modern": [0.3, 4.0]}}  # same day: cached, no fetch
+assert goldfish.daily(p, "2026-12-06") == {"x": {"modern": [0.3, 4.0]}}  # fetch fails: yesterday's data
+assert json.load(open(p))["date"] == "2026-12-05"  # not overwritten: retried next run
+assert goldfish.daily(D + "/none.json", "2026-12-06") == {}
+goldfish.PAUSE = 0
+real_get = goldfish._get
+pages = {"all": "<table>" + row + "</table>", "lands": "<table>" + row.replace("25%", "40%") + "</table>"}
+goldfish._get = lambda url: pages.get(url.rsplit("/", 1)[1], "<table>" + row + "</table>")
+st_ = FETCH()
+assert st_["mishra's bauble"]["modern"] == [0.4, 4.0] and set(st_["mishra's bauble"]) == set(goldfish.FORMATS)  # max over pages
+goldfish._get = lambda url: "<html>changed</html>"
+try:
+    FETCH()
+    raise AssertionError("0 rows must fail")
+except ValueError:
+    pass
+goldfish._get = real_get
 print("ok")
