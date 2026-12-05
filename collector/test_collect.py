@@ -64,6 +64,7 @@ h = hist()
 assert h["10:n"] == [[h["10:n"][0][0], 100, 100, 10, 0]] and h["20:n"][0][4] == 0 and h["20:n"][0][2] == 250
 r0 = {g["name"]: g for g in load_radar()}
 assert r0["Bolt"]["set_names"] == ["A"] and r0["Bolt"]["stock_chg7"] is None
+assert r0["Bolt"]["stock_max7"] == 10
 assert json.load(open(st + "/events.json")) == [] and json.load(open(out + "/events.json"))["events"] == []
 names = json.load(gzip.open(st + "/names.json.gz", "rt"))
 assert names["Bolt"]["sets"] == ["aaa"]  # digital printing is not a reprint

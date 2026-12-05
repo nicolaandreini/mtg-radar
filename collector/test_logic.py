@@ -133,6 +133,8 @@ def _s(stocks, sales, price=100, cm=100):
 
 def test_risk():
     assert risk_score(_s([1, 1], [0, 0]), [], "2026-01-10") is None
+    assert risk_score(_s([3, 2, 1], [1, 1, 1]), [], "2026-01-10") is None  # 3 copies: one sale is not a spike
+    assert risk_score(_s([60, 30, 2], [0, 10, 10]), [], "2026-01-10") > 0  # real sell-out from 60 copies still scored
     assert risk_score(_s([100] * 5, [0] * 5), [], "2026-01-10") == 0
     hot = _s([100, 80, 60, 40, 20], [20] * 5, cm=200)
     r = risk_score(hot, [], "2026-01-10")

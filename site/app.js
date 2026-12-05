@@ -373,7 +373,16 @@ async function sealedPage() {
 
 // ---------- radar ----------
 const RADAR_ASC = new Set(["name"]);
-const R = { q: "", set: "", foil: "", min: "", max: "", risk: "", fmt: "", fav: "", sort: "risk", dir: -1 };
+const R = { q: "", set: "", foil: "", min: "", max: "", risk: "", fmt: "", fav: "", smin: "20", sort: "risk", dir: -1 };
+// stock minimo: massimo dello stock del gruppo negli ultimi 7 giorni (stesso valore di MIN_STOCK in collector/logic.py).
+// Sotto, una sola vendita sembra uno spike e il rischio non si calcola. Dati vecchi senza stock_max7: stock di oggi
+const MIN_STOCK = 20;
+const stockRef = (g) => g.stock_max7 ?? g.stock;
+const stockOk = (st, g) => st.smin === "" || stockRef(g) >= st.smin;
+const thin = (g) => stockRef(g) < MIN_STOCK;
+const naText = (g) => (thin(g) ? T("stock basso") : T("dati insufficienti"));
+const sminField = (st, update) => field(T("Stock minimo (7 gg)"), inp(st, "smin", { type: "number", min: 0, placeholder: "0",
+  title: T("Solo i gruppi con almeno queste copie negli ultimi 7 giorni") }, update));
 const FORMATS = ["standard", "pioneer", "modern", "legacy", "vintage", "pauper", "commander", "premodern"];
 const COLS = [
   ["risk", T("Rischio")], ["name", T("Carta")], ["price", T("Prezzo Zero"), 1], ["price_chg7", T("Prezzo 7 gg"), 1], ["cm", T("CM media 7 gg"), 1],
@@ -399,7 +408,7 @@ const priceOf = (g) => (g.stale_price ? [eur(g.price), h("small", { class: "stal
 function radarRow(g) {
   const r = g.risk;
   return h("tr", {},
-    h("td", {}, r == null ? h("span", { class: "risk na" }, T("dati insufficienti")) : h("span", { class: "risk" + (r >= 67 ? " hi" : r >= 34 ? " mid" : "") }, Math.round(r))),
+    h("td", {}, r == null ? h("span", { class: "risk na", title: thin(g) ? T("Meno di 20 copie negli ultimi 7 giorni: una vendita sembrerebbe uno spike") : null }, naText(g)) : h("span", { class: "risk" + (r >= 67 ? " hi" : r >= 34 ? " mid" : "") }, Math.round(r))),
     h("td", {}, h("div", { class: "who" }, star(g.name), img(g.sf, g.name),
       h("div", {}, h("a", { class: "name", href: gidHref(g) }, g.name),
         h("div", { class: "set" }, setsOf(g), g.foil && " · ", g.foil && h("span", { class: "badge foil" }, T("Foil")))))),
@@ -424,7 +433,7 @@ async function radarPage() {
     const items = all.filter((g) =>
       (!q || g.name.toLowerCase().includes(q)) && (!R.set || g.sets.includes(R.set)) && foilOk(R, g.foil) &&
       priceOk(R, g.price) && (R.risk === "" || (g.risk != null && g.risk >= R.risk)) &&
-      (!R.fmt || (g.fmt || []).includes(R.fmt)) && favOk(R, g.name))
+      (!R.fmt || (g.fmt || []).includes(R.fmt)) && favOk(R, g.name) && stockOk(R, g))
       .sort((a, b) => {
         const x = a[k], y = b[k];
         if (x == null || y == null) return (x == null) - (y == null); // nulls always last
@@ -435,7 +444,7 @@ async function radarPage() {
     pager(body, more, items, (s) => body.append(...s.map(radarRow)));
     if (!items.length) { body.replaceChildren(h("tr", {}, h("td", { colspan: COLS.length, class: "muted" }, T("Nessuna carta con questi filtri.")))); more.hidden = true; }
   };
-  const extra = [field(T("Rischio ≥"), inp(R, "risk", { type: "number", min: 0, max: 100, placeholder: "0" }, update)),
+  const extra = [field(T("Rischio ≥"), inp(R, "risk", { type: "number", min: 0, max: 100, placeholder: "0" }, update)), sminField(R, update),
     field(T("Formato"), sel(R, "fmt", [["", T("Tutti")], ...FORMATS.map((f) => [f, cap(f)])], update)), favField(R, update)];
   const page = h("section", {},
     h("h1", {}, T("Radar spike")),
@@ -503,7 +512,7 @@ async function cardPage(gid) {
           stat(T("Prezzo Zero"), priceOf(g)), stat(T("Prezzo 7 gg"), pct(g.price_chg7, g.price_chg7 > 0 ? "up" : "")), stat(T("CM media 7 gg"), eur(g.cm)),
           stat(T("Stock"), num(g.stock)), stat(T("Stock 7 gg"), pct(g.stock_chg7, g.stock_chg7 < 0 ? "up" : "")), stat(T("Vend. 7 gg (stima)"), num(g.sales7, 1)),
           stat(T("Copertura"), g.cover == null ? "–" : T("{n} gg", { n: num(g.cover, 1) })), stat(T("EDHREC #"), g.edh == null ? "–" : num(g.edh)),
-          stat(T("Rischio"), r == null ? T("dati insufficienti") : Math.round(r))),
+          stat(T("Rischio"), r == null ? naText(g) : Math.round(r))),
         h("a", { class: "btn", href: ctUrl(g.bp), target: "_blank", rel: "noopener" }, T("Vedi su CardTrader →")))));
 
   page.append(h("h2", {}, T("Storico")));
@@ -586,7 +595,7 @@ async function eventsPage() {
 }
 
 // ---------- movers ----------
-const M = { min: "1", foil: "" };
+const M = { min: "1", foil: "", smin: "20" };
 async function moversPage() {
   const all = await loadRadar();
   const host = h("div", { class: "movers" });
@@ -595,7 +604,7 @@ async function moversPage() {
     ["stock_chg1", T("Stock in calo · 24 ore"), 1, "up"], ["stock_chg7", T("Stock in calo · 7 giorni"), 1, "up"]];
   const update = () => {
     // senza prezzo Cardmarket non si distingue un annuncio segnaposto (es. 1.000 €) da un prezzo vero: fuori dai movers
-    const base = all.filter((g) => !g.stale_price && g.cm != null && foilOk(M, g.foil) && (M.min === "" || g.price >= M.min * 100));
+    const base = all.filter((g) => !g.stale_price && g.cm != null && foilOk(M, g.foil) && (M.min === "" || g.price >= M.min * 100) && stockOk(M, g));
     host.replaceChildren(...LISTS.map(([k, title, dir, cls]) => {
       const top = base.filter((g) => g[k] != null && g[k] * -dir > 0).sort((a, b) => (a[k] - b[k]) * dir).slice(0, 25);
       const st1 = k !== "stock_chg1";  // variazione dello stock rispetto al giorno prima (nella lista "stock 24 ore" è già la colonna principale)
@@ -615,7 +624,7 @@ async function moversPage() {
     h("h1", {}, T("Movers")),
     h("p", { class: "sub" }, T("Le carte che si muovono di più: prezzo Zero in salita e stock in calo, nelle ultime 24 ore e negli ultimi 7 giorni.")),
     h("div", { class: "filters" },
-      field(T("Prezzo minimo €"), inp(M, "min", { type: "number", min: 0, step: "any" }, update)),
+      field(T("Prezzo minimo €"), inp(M, "min", { type: "number", min: 0, step: "any" }, update)), sminField(M, update),
       field(T("Foil"), sel(M, "foil", [["", T("Tutte")], ["1", T("Solo foil")], ["0", T("Non foil")]], update))),
     host);
   update();
@@ -706,10 +715,10 @@ const HOW = [
      "Margin: CM 7-day average × (1 − Cardmarket fee) − Zero price × (1 + CT Zero costs). Both percentages can be changed in the filters.",
      "⚠ worse condition: the cheapest copy is MP or worse, and in worse condition than the next one."]] },
   { id: "radar", it: ["Radar spike e vendite stimate",
-    "Il radar raggruppa le ristampe di valore simile e dà a ogni gruppo un rischio di spike da 0 a 100, calcolato dopo 3 giorni di dati. I pesi sono: copertura dello stock 25, calo dello stock in 7 giorni 25, accelerazione delle vendite 20, distanza da Cardmarket 10, eventi (ban, unban, ristampe) 10, domanda in Commander (EDHREC) 10.",
+    "Il radar raggruppa le ristampe di valore simile e dà a ogni gruppo un rischio di spike da 0 a 100, calcolato dopo 3 giorni di dati. I pesi sono: copertura dello stock 25, calo dello stock in 7 giorni 25, accelerazione delle vendite 20, distanza da Cardmarket 10, eventi (ban, unban, ristampe) 10, domanda in Commander (EDHREC) 10. Il rischio si calcola solo per i gruppi con almeno 20 copie negli ultimi 7 giorni: con meno copie una sola vendita sembra uno spike. Radar e Movers mostrano all'inizio solo questi gruppi (filtro \"Stock minimo\").",
     "Le vendite sono stimate dalle offerte: copie calate più metà delle copie delle offerte sparite. Sono stime, non vendite reali. La pagina Verifica controlla nel tempo se le carte ad alto rischio salgono davvero."],
     en: ["Spike radar and estimated sales",
-    "The radar groups reprints of similar value and gives each group a spike risk from 0 to 100, computed after 3 days of data. The weights are: stock coverage 25, stock drop over 7 days 25, sales acceleration 20, gap with Cardmarket 10, events (bans, unbans, reprints) 10, Commander demand (EDHREC) 10.",
+    "The radar groups reprints of similar value and gives each group a spike risk from 0 to 100, computed after 3 days of data. The weights are: stock coverage 25, stock drop over 7 days 25, sales acceleration 20, gap with Cardmarket 10, events (bans, unbans, reprints) 10, Commander demand (EDHREC) 10. Risk is computed only for groups with at least 20 copies over the last 7 days: with fewer copies a single sale looks like a spike. Radar and Movers start by showing only these groups (\"Minimum stock\" filter).",
     "Sales are estimated from listings: copies that dropped plus half the copies of listings that vanished. They are estimates, not real sales. The Check page tracks over time whether high-risk cards actually rise."] },
   { id: "update", it: ["Aggiornamenti e avvisi",
     "Il sito legge tutte le espansioni Magic di CardTrader ogni ora, ma CardTrader aggiorna i dati del marketplace circa una volta al giorno. Un'offerta può essere già venduta quando la vedi.",

@@ -3,6 +3,7 @@ from datetime import date, timedelta
 
 GROUP_RATIO = 1.25
 WEIGHTS = {"cover": 25, "drop": 25, "accel": 20, "gap": 10, "event": 10, "demand": 10}
+MIN_STOCK = 20  # max group stock over 7 days: below it one sale looks like a spike (site filter starts at the same value)
 REF = "share_code=nicolaninoandreini"
 
 
@@ -161,9 +162,9 @@ def _clamp(x):
 
 
 def risk_score(series, events, today, edh=None):
-    if len(series) < 3:
-        return None
     last7, last30 = series[-7:], series[-30:]
+    if len(series) < 3 or max(r[3] for r in last7) < MIN_STOCK:
+        return None
     mean7 = sum(r[4] for r in last7) / len(last7)
     mean30 = sum(r[4] for r in last30) / len(last30)
     _, price, cm, stock, _ = series[-1]

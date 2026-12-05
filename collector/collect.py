@@ -28,7 +28,7 @@ STATE_SHARDS = 64
 SITE_SHARDS = 512
 RISK_LOG_DAYS = 60  # radar verification
 RADAR_COLS = ["gid", "name", "foil", "sets", "set_names", "bp", "sf", "price", "cm", "stock", "stock_zero", "sales7", "cover",
-              "risk", "stock_chg7", "price_chg7", "stock_chg1", "price_chg1", "edh", "fmt", "spark", "stale_price"]
+              "risk", "stock_chg7", "price_chg7", "stock_chg1", "price_chg1", "edh", "fmt", "spark", "stale_price", "stock_max7"]
 
 
 def _write(path, text, gz=False):
@@ -381,7 +381,7 @@ def main(argv=None):
         rec = {"gid": gid, "name": cheap["name"], "foil": cheap["foil"], "sets": [c for c, _ in sets],
                "set_names": [n for _, n in sets],
                "bp": cheap["bp"], "sf": cheap["sf"], "price": price, "cm": cheap["cm"],
-               "stock": stock, "stock_zero": sum(v["stock_zero"] for v in g),
+               "stock": stock, "stock_zero": sum(v["stock_zero"] for v in g), "stock_max7": max(x[3] for x in last7),
                "sales7": sales7,
                "cover": round(stock / (sales7 / len(last7)), 1) if sales7 else None,
                "risk": logic.risk_score(series, ev_by_name.get(cheap["name"], []), today,
