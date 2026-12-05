@@ -622,57 +622,6 @@ async function moversPage() {
   return page;
 }
 
-// ---------- deal history ----------
-const W = { lang: "en+it", cond: "nm-sp-mp", status: "" };
-const STATUS = { active: [T("Attiva"), "ok"], sold: [T("Venduta o ritirata"), "gone"], repriced: [T("Riprezzata"), "warn"], ended: [T("Non più offerta"), ""] };
-const dur = (a, b) => fmtDur(Date.parse(b) - Date.parse(a));
-function fmtDur(ms) {
-  const m = Math.max(0, Math.round(ms / 60000));
-  return m < 60 ? T("{n} min", { n: m }) : m < 1440 ? T("{h} h {m} min", { h: Math.floor(m / 60), m: m % 60 }) : T("{d} g {h} h", { d: Math.floor(m / 1440), h: Math.floor((m % 1440) / 60) });
-}
-async function weekPage() {
-  const all = await load("week.json");
-  const body = h("tbody");
-  const more = h("button", { class: "btn ghost", type: "button" });
-  const count = h("p", { class: "count" });
-  const c = (x) => COND[x] || x;
-  const update = () => {
-    const items = all.filter((d) => d.profs.some(([l, k]) => l === W.lang && k === W.cond) && (!W.status || d.status === W.status));
-    const gone = items.filter((d) => d.status === "sold");
-    count.textContent = T("{n} offerte negli ultimi 7 giorni · {g} vendute o ritirate", { n: num(items.length), g: num(gone.length) }) +
-      (gone.length ? T(", durata mediana {d}", { d: fmtDur(gone.map((d) => Date.parse(d.end) - Date.parse(d.first)).sort((a, b) => a - b)[gone.length >> 1]) }) : "");
-    pager(body, more, items, (sl) => body.append(...sl.map((d) => {
-      const [label, cls] = STATUS[d.status] || [d.status, ""];
-      return h("tr", {},
-        h("td", {}, h("div", { class: "who" }, star(d.name), img(d.sf, d.name), h("div", {},
-          h("a", { class: "name", href: ctUrl(d.bp), target: "_blank", rel: "noopener" }, d.name),
-          h("div", { class: "set" }, d.set_name, d.foil ? " · " + T("Foil") : "")))),
-        h("td", { class: "num" }, h("b", {}, eur(d.price))), h("td", { class: "num" }, h("span", { class: "disc" }, "−" + Math.round(d.discount * 100) + "%")),
-        h("td", { class: "num" }, eur(d.next_price)), h("td", {}, `${c(d.condition)} · ${(d.lang || "").toUpperCase()}`),
-        h("td", {}, h("span", { class: "badge st-" + cls }, label)),
-        h("td", {}, new Date(Date.parse(d.first)).toLocaleString(LOC, { dateStyle: "short", timeStyle: "short" })),
-        h("td", {}, dur(d.first, d.end || d.last)));
-    })));
-    if (!items.length) { body.replaceChildren(h("tr", {}, h("td", { colspan: 8, class: "muted" }, T("Nessuna offerta con questi filtri.")))); more.hidden = true; }
-  };
-  const profs = [...new Set(all.flatMap((d) => d.profs.map(([l]) => l)))].sort();
-  if (profs.length && !profs.includes(W.lang)) W.lang = profs[0];
-  const page = h("section", {},
-    h("h1", {}, T("Storico offerte")),
-    h("p", { class: "sub" }, T("Le offerte Zero degli ultimi 7 giorni e che fine hanno fatto: quanto sono durate prima di essere vendute (o ritirate) o riprezzate.")),
-    h("div", { class: "filters" },
-      field(T("Lingua"), sel(W, "lang", (profs.length ? profs : ["en+it"]).map((k) => [k, langLabel(k)]), update)),
-      field(T("Condizioni"), sel(W, "cond", CONDS, update)),
-      field(T("Stato"), sel(W, "status", [["", T("Tutti")], ...Object.entries(STATUS).map(([k, [l]]) => [k, l])], update))),
-    count,
-    h("div", { class: "tablewrap" }, h("table", {},
-      h("thead", {}, h("tr", {}, [T("Carta"), T("Prezzo"), T("Sconto"), T("2° prezzo"), T("Cond. · lingua"), T("Stato"), T("Vista il"), T("Durata")]
-        .map((t, i) => h("th", { class: [1, 2, 3].includes(i) ? "num" : "" }, t)))), body)),
-    h("p", { class: "more" }, more));
-  update();
-  return page;
-}
-
 // ---------- radar verification ----------
 async function verifyPage() {
   const v = await load("verify.json");
@@ -770,13 +719,13 @@ const HOW = [
     "The Telegram bot t.me/MTG_radar_bot sends new top deals and alerts on the cards you follow (/segui card name). The bot speaks Italian."] },
   { id: "faq", it: ["Domande frequenti",
     "",
-    ["Perché un'offerta è sparita? Qualcuno l'ha comprata, il venditore l'ha ritirata o ha cambiato prezzo. Lo Storico offerte mostra che fine hanno fatto.",
+    ["Perché un'offerta è sparita? Qualcuno l'ha comprata, il venditore l'ha ritirata o ha cambiato prezzo.",
      "È il prezzo più basso ovunque? No: è il prezzo Zero più basso su CardTrader. Confrontalo con Cardmarket usando le colonne CM.",
      "Cosa vuol dire ⚠? Che la copia più economica è in condizione peggiore (MP o peggio) della seconda: lo sconto è in parte dovuto alla condizione.",
      "Il sito è collegato a CardTrader? No, è un progetto indipendente. I link verso CardTrader contengono un codice referral che sostiene il sito senza costi per te."]],
     en: ["FAQ",
     "",
-    ["Why did a deal disappear? Someone bought it, or the seller withdrew it or changed the price. The Deal history page shows what happened to it.",
+    ["Why did a deal disappear? Someone bought it, or the seller withdrew it or changed the price.",
      "Is it the lowest price anywhere? No: it is the lowest Zero price on CardTrader. Compare it with Cardmarket using the CM columns.",
      "What does ⚠ mean? The cheapest copy is in worse condition (MP or worse) than the next one: part of the discount comes from the condition.",
      "Is the site linked to CardTrader? No, it is an independent project. Links to CardTrader carry a referral code that supports the site at no cost to you."]] },
@@ -798,13 +747,13 @@ async function route() {
   const t = ++token;
   const hash = location.hash.slice(1) || "deals";
   const [name, ...rest] = hash.split("/");
-  const key = ["deals", "cheap", "sealed", "how", "week", "radar", "movers", "events", "verify", "card"].includes(name) ? name : "deals";
+  const key = ["deals", "cheap", "sealed", "how", "radar", "movers", "events", "verify", "card"].includes(name) ? name : "deals";
   document.querySelectorAll("#nav a").forEach((a) => a.classList.toggle("on", a.dataset.r === (key === "card" ? "radar" : key)));
   charts.forEach((c) => c.destroy()); charts = []; pending = [];
   app.replaceChildren(h("p", { class: "msg" }, T("Caricamento…")));
   let view;
   try {
-    view = await ({ deals: () => dealsPage(), cheap: () => dealsPage(true), sealed: sealedPage, how: howPage, week: weekPage, radar: radarPage, movers: moversPage, events: eventsPage, verify: verifyPage, card: () => cardPage(decodeURIComponent(rest.join("/"))) }[key])();
+    view = await ({ deals: () => dealsPage(), cheap: () => dealsPage(true), sealed: sealedPage, how: howPage, radar: radarPage, movers: moversPage, events: eventsPage, verify: verifyPage, card: () => cardPage(decodeURIComponent(rest.join("/"))) }[key])();
   } catch (e) {
     view = errBox(e.message || "dati");
   }

@@ -26,7 +26,6 @@ const EN = {
   // header, footer, generale
   "Offerte Zero": "Zero deals",
   "Sigillati": "Sealed",
-  "Storico offerte": "Deal history",
   "Radar spike": "Spike radar",
   "Movers": "Movers",
   "Eventi": "Events",
@@ -121,7 +120,6 @@ const EN = {
   "sotto Cardmarket": "below Cardmarket",
   "⚠ condizione peggiore": "⚠ worse condition",
   "L'offerta più economica è in condizione peggiore della seconda": "The cheapest listing is in worse condition than the next one",
-  "2° prezzo": "2nd price",
   "CM media 7 gg": "CM 7-day avg",
   "Compra →": "Buy →",
   "Copia testo": "Copy text",
@@ -202,23 +200,6 @@ const EN = {
   "Le carte che si muovono di più: prezzo Zero in salita e stock in calo, nelle ultime 24 ore e negli ultimi 7 giorni.":
     "The cards moving the most: Zero price rising and stock falling, over the last 24 hours and the last 7 days.",
   "Prezzo minimo €": "Minimum price €",
-
-  // storico offerte
-  "Attiva": "Active",
-  "Venduta o ritirata": "Sold or withdrawn",
-  "Riprezzata": "Repriced",
-  "Non più offerta": "No longer a deal",
-  "{n} min": "{n} min",
-  "{h} h {m} min": "{h} h {m} min",
-  "{d} g {h} h": "{d} d {h} h",
-  "{n} offerte negli ultimi 7 giorni · {g} vendute o ritirate": "{n} deals in the last 7 days · {g} sold or withdrawn",
-  ", durata mediana {d}": ", median duration {d}",
-  "Le offerte Zero degli ultimi 7 giorni e che fine hanno fatto: quanto sono durate prima di essere vendute (o ritirate) o riprezzate.":
-    "Zero deals of the last 7 days and what happened to them: how long they lasted before being sold (or withdrawn) or repriced.",
-  "Stato": "Status",
-  "Cond. · lingua": "Cond. · language",
-  "Vista il": "Seen on",
-  "Durata": "Duration",
 
   // verifica
   "Giorno del rischio": "Risk day",

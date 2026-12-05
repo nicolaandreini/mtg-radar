@@ -95,7 +95,6 @@ Un push su `main` non raccoglie dati: ripubblica solo il sito con i dati esisten
 - **EDHREC e formati**: posizione EDHREC (da Scryfall) come colonna e come segnale "domanda" nel rischio.
   - Pesi attuali: copertura 25, calo 25, accelerazione 20, gap 10, eventi 10, domanda 10.
   - Filtro per formato nel radar.
-- **Storico offerte** (`week.json`, stato in `deal_log.json`): offerte degli ultimi 7 giorni con stato (attiva, venduta o ritirata, riprezzata, non più offerta) e durata.
 - **Verifica del radar** (`verify.json`, stato in `risk_log.json.gz`):
   - ogni giorno annota 300 carte ad alto rischio e 300 a basso rischio;
   - dopo 7 e 14 giorni confronta i prezzi, così si possono tarare i pesi.

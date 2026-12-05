@@ -26,7 +26,6 @@ EVENT_DAYS = 90
 SITE_DAYS = 120  # per-group series kept in the site shards
 STATE_SHARDS = 64
 SITE_SHARDS = 512
-WEEK_DAYS = 7      # deal history page
 RISK_LOG_DAYS = 60  # radar verification
 RADAR_COLS = ["gid", "name", "foil", "sets", "set_names", "bp", "sf", "price", "cm", "stock", "stock_zero", "sales7", "cover",
               "risk", "stock_chg7", "price_chg7", "stock_chg1", "price_chg1", "edh", "fmt", "spark", "stale_price"]
@@ -138,8 +137,8 @@ def recheck(recs, budget=RECHECK_S):
     return [done, len(by_bp)]
 
 
-def fetch_expansion(exp, cat, idx, tracked=frozenset(), cmk=None, watch_pids=frozenset()):
-    """Returns (variant records, snapshot rows, {pid: price} for watch_pids). Raw payloads never leave this function.
+def fetch_expansion(exp, cat, idx, tracked=frozenset(), cmk=None):
+    """Returns (variant records, snapshot rows, sealed deals). Raw payloads never leave this function.
     Tracked variants with no listings today get a sold-out record (price None, stock 0)."""
     all_bps = ct.blueprints(exp["id"])
     bps = {b["id"]: b for b in all_bps if b.get("category_id") == cat}
@@ -155,7 +154,7 @@ def fetch_expansion(exp, cat, idx, tracked=frozenset(), cmk=None, watch_pids=fro
         for foil in (False, True):
             if f"{bp}:{'f' if foil else 'n'}" in tracked:
                 by.setdefault((bp, foil), [])
-    recs, snap, prices = [], [], {}
+    recs, snap = [], []
     for (bp, foil), ls in by.items():
         b = bps[bp]
         vk = f"{bp}:{'f' if foil else 'n'}"
@@ -170,7 +169,6 @@ def fetch_expansion(exp, cat, idx, tracked=frozenset(), cmk=None, watch_pids=fro
                      "stock_zero": sum(p["quantity"] for p in ls if logic.is_zero(p)),
                      "deals": deals, "cheap": cheap})
         snap += [(p["id"], vk, p["quantity"], exp["id"]) for p in ls]
-        prices.update((p["id"], p["price"]["cents"]) for p in ls if p["id"] in watch_pids)
     sealed = []
     for bp, ls in sealed_ls.items():
         b = sealed_bps[bp]
@@ -181,7 +179,7 @@ def fetch_expansion(exp, cat, idx, tracked=frozenset(), cmk=None, watch_pids=fro
                     "img": b.get("image_url"), "cm": cm, "cm_low": cm_low, "prof": kl, **d}
                    for kl, langs in logic.lang_profiles(ls).items()
                    if (d := logic.find_deal(ls, langs, cm, min_copies=logic.MIN_COPIES_SEALED))]
-    return recs, snap, prices, sealed
+    return recs, snap, sealed
 
 
 def _read_snapshot(path):
@@ -227,42 +225,6 @@ def save_history(state, history):
     legacy = os.path.join(state, "history.json.gz")
     if os.path.exists(legacy):  # migrated
         os.remove(legacy)
-
-
-# deal summary kept in the history; the user's default profile wins when the same listing is a deal in several
-PREF = [("en+it", "nm-sp-mp"), ("all", "nm-sp-mp"), ("all", "all")]
-KEEP = ["bp", "name", "set_name", "sf", "foil", "price", "next_price", "discount", "saving", "lang", "condition", "cm", "copies"]
-
-
-def update_deal_log(log, deals, prices, ok_ids, now):
-    """Tracks each deal listing: active while it is a deal; then sold (listing gone: sold or removed),
-    repriced (still listed at another price) or ended (same price, no longer a deal). Returns the last 7 days."""
-    iso = now.strftime("%Y-%m-%dT%H:%M:%SZ")
-    cur = {}
-    for d in deals:
-        e = cur.setdefault(str(d["product_id"]), {"d": None, "profs": [], "exp": d.get("exp")})
-        e["profs"].append([d["prof"], d["pc"]])
-        if e["d"] is None or (d["prof"], d["pc"]) in PREF[:1]:
-            e["d"] = {k: d.get(k) for k in KEEP}
-    for pid, e in log.items():
-        if e["status"] != "active" or pid in cur:
-            continue
-        if e.get("exp") not in ok_ids:
-            continue  # its expansion was not fetched this run: unknown, stays active
-        now_price = prices.get(int(pid))
-        e["status"] = "sold" if now_price is None else "repriced" if now_price != e["d"]["price"] else "ended"
-        e["end"] = iso
-    for pid, c in cur.items():
-        e = log.get(pid)
-        if e and e["status"] == "active":
-            e.update(last=iso, profs=c["profs"], d=c["d"])
-        else:
-            log[pid] = {"d": c["d"], "profs": c["profs"], "exp": c["exp"], "first": iso, "last": iso, "status": "active"}
-    cut = (now - timedelta(days=WEEK_DAYS)).strftime("%Y-%m-%dT%H:%M:%SZ")
-    for pid in [p for p, e in log.items() if e["last"] < cut]:
-        del log[pid]
-    return sorted(({**e["d"], "product_id": int(p), "profs": e["profs"], "first": e["first"], "last": e["last"],
-                    "status": e["status"], "end": e.get("end")} for p, e in log.items()), key=lambda x: x["first"], reverse=True)
 
 
 def update_risk_log(state, radar, today):
@@ -325,12 +287,10 @@ def main(argv=None):
     cat = ct.single_card_category_id()
 
     tracked = set(history)
-    deal_log = _load(st("deal_log.json"), {})
-    watch_pids = {int(k) for k, e in deal_log.items() if e["status"] == "active"}
 
     def work(exp):
         try:
-            return exp, fetch_expansion(exp, cat, idx, tracked, cmk, watch_pids)
+            return exp, fetch_expansion(exp, cat, idx, tracked, cmk)
         except Exception as e:  # one bad expansion must not stop the run; never log headers/tokens
             print(f"expansion {exp.get('code')} failed: {type(e).__name__}", file=sys.stderr)
             return exp, None
@@ -338,15 +298,14 @@ def main(argv=None):
     with ThreadPoolExecutor(max_workers=3) as pool:
         results = list(pool.map(work, exps))
 
-    recs, snap, prices, sealed, ok_ids, failed = [], [], {}, [], set(), 0
+    recs, snap, sealed, ok_ids, failed = [], [], [], set(), 0
     for exp, res in results:
         if res is None:
             failed += 1
         else:
             recs += res[0]
             snap += res[1]
-            prices.update(res[2])
-            sealed += res[3]
+            sealed += res[2]
             ok_ids.add(exp["id"])
     if failed > max(10, len(exps) // 20):  # before any state write: keep yesterday's data rather than publish a hollow run
         sys.exit(f"too many failed expansions: {failed}/{len(exps)}")
@@ -482,9 +441,9 @@ def main(argv=None):
                                     "variants": len(recs), "deals": sum(d["prof"] == "all" and d["pc"] == "nm-sp-mp" for d in deals),
                                     "rechecked": rechecked,
                                     "finished": datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")}))
-    week = update_deal_log(deal_log, deals, prices, ok_ids, now)
-    _write(st("deal_log.json"), _dump(deal_log))
-    _write(out("week.json"), _dump(week))
+    for f in (st("deal_log.json"), out("week.json")):  # leftovers of the removed deal history page
+        if os.path.exists(f):
+            os.remove(f)
     verify = update_risk_log(a.state, radar, today)
     _write(out("verify.json"), _dump(verify))
     notify.run(a.state, radar, deals, today, bp_gid)
