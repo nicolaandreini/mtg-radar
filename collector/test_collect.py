@@ -56,9 +56,12 @@ snap = lambda: [r for r in csv.DictReader(gzip.open(st + "/snapshot.csv.gz", "rt
 meta = lambda: json.load(open(out + "/meta.json"))
 
 
-def load_radar():  # radar.json is columns + rows
-    r = json.load(open(out + "/radar.json"))
+def rows_of(f):  # radar, deals and cheap are columns + rows
+    r = json.load(open(out + "/" + f))
     return [dict(zip(r["cols"], row)) for row in r["rows"]]
+
+
+load_radar = lambda: rows_of("radar.json")
 
 
 
@@ -181,10 +184,10 @@ ct.products = lambda e: {"10": [Z(1, 300, 9, mtg_language="en", condition="Near 
                          "11": [Z(3, 3000, 1, mtg_language="en"), Z(4, 6000, 1, mtg_language="en"), Z(5, 6100, 1)],
                          "12": [Z(6, 3000, 1), Z(7, 6000, 1), Z(8, 6100, 1)]}
 collect.main(args)
-deals = json.load(open(out + "/deals.json"))
+deals = rows_of("deals.json")
 assert deals and all(d["cm_low"] == 180 for d in deals), deals
 assert deals[0]["meta"] == [["modern", 0.26, 3.5]] and deals[0]["rv"] > 0 and "sales7" in deals[0] and "edh" in deals[0], deals[0]
-assert json.load(open(out + "/cheap.json")) == []  # Bolt 3 euro: not under 2 euro
+assert rows_of("cheap.json") == []  # Bolt 3 euro: not under 2 euro
 assert [d["name"] for d in json.load(open(out + "/hot.json"))] == ["Bolt"]  # NM, 3 < 6 euro avg7, legal in modern
 s = json.load(open(out + "/sealed.json"))
 assert any(x["name"] == "A Box" and x["prof"] == "all" and x["price"] == 3000 and x["cat"] == 4 and x["img"] and x["cm_low"] == 4500
@@ -203,7 +206,7 @@ assert [(d["name"], d["product_id"]) for d in nw] == [("Bolt", 9)] and nw[0]["fi
 ct.blueprint_products = lambda bp: {"10": [Z(2, 1000, 1, mtg_language="en", condition="Near Mint"),
                                            Z(5, 1100, 9, mtg_language="en", condition="Near Mint")]}
 collect.main(args)
-assert json.load(open(out + "/deals.json")) == [] and json.load(open(out + "/new.json")) == []
+assert rows_of("deals.json") == [] and json.load(open(out + "/new.json")) == []
 assert json.load(open(out + "/meta.json"))["rechecked"] == [1, 1]
 ct.blueprint_products = _offline
 # (j) Cardmarket reference: avg7 from any id beats a trend-only id; trend only when no id has avg7
@@ -211,6 +214,27 @@ cmk = {1: (None, None, 100, None, 300, None), 2: (250, None, 180, None, 260, Non
 assert collect.cm_prices({"card_market_ids": [1, 2]}, False, cmk) == (250, 180)
 assert collect.cm_prices({"card_market_ids": [1]}, False, cmk) == (300, 100)
 assert collect.cm_prices({"card_market_ids": [3]}, False, cmk) == (None, None)
+assert collect.cm_day({"card_market_ids": [1, 2]}, False, {2: (250, None, 0, None, 0, None, 300, None)}) == 0.2
+# (k) two Bolt printings 100/110 since yesterday; the feed is not refreshed overnight, then only the 110 one rises:
+# no history row for a copy of yesterday's feed, and one version moving alone is not a group move
+st, out = D + "/st4", D + "/out4"
+args = ["--state", st, "--out", out, "--bulk", bulk]
+cardmarket.price_index = lambda: {}
+ct.magic_expansions = lambda: [{"id": 1, "code": "aaa", "name": "A"}, {"id": 2, "code": "bbb", "name": "B"}]
+ct.blueprints = lambda e: [{"id": 10 * e, "category_id": 9, "name": "Bolt", "scryfall_id": "s1"}]
+listed = {1: 100, 2: 110}
+ct.products = lambda e: {str(10 * e): [Z(e, listed[e], 30, mtg_language="en", condition="Near Mint")]}
+collect.main(args)
+collect.save_history(st, {vk: [[day(1)] + rows[-1][1:]] for vk, rows in hist().items()})  # today's row -> yesterday
+collect.main(args)  # same listings as the previous run
+assert all(len(v) == 1 for v in hist().values()), hist()
+listed[2] = 125  # +13.6%, still within the 1.25 group ratio
+collect.main(args)
+g = load_radar()[0]
+assert len(hist()["20:n"]) == 2 and g["price_chg1"] == 0.0, g
+listed[1] = listed[2] = 400  # over 3x Cardmarket (1 euro): lone high listings, not a rise
+collect.main(args)
+assert load_radar()[0]["price_chg1"] is None and load_radar()[0]["price_chg7"] is None
 print("ok")
 
 # ---- Telegram bot: commands and alerts (pure functions, no network) ----

@@ -29,7 +29,8 @@ STATE_SHARDS = 64
 SITE_SHARDS = 512
 RISK_LOG_DAYS = 60  # radar verification
 RADAR_COLS = ["gid", "name", "foil", "sets", "set_names", "bp", "sf", "price", "cm", "stock", "stock_zero", "sales7", "cover",
-              "risk", "stock_chg7", "price_chg7", "stock_chg1", "price_chg1", "edh", "fmt", "spark", "stale_price", "stock_max7"]
+              "risk", "stock_chg7", "price_chg7", "stock_chg1", "price_chg1", "edh", "fmt", "spark", "stale_price", "stock_max7",
+              "cm_chg1"]
 
 
 def _write(path, text, gz=False):
@@ -94,6 +95,22 @@ def cm_prices(b, foil, cmk):
             if v[k]:
                 return v[k], v[2 + f]
     return None, None
+
+
+def cm_day(b, foil, cmk):
+    """Cardmarket yesterday's average vs the 7-day average of blueprint b (first id with both), as a change; None if missing."""
+    f = 1 if foil else 0
+    for i in b.get("card_market_ids") or []:
+        v = (cmk or {}).get(i)
+        if v and len(v) > 7 and v[6 + f] and v[f]:
+            return round(v[6 + f] / v[f] - 1, 4)
+    return None
+
+
+def columns(rows):
+    """[{...}] -> {cols, rows}: the same records without repeating the keys (the site's load() turns them back)."""
+    cols = sorted({k for r in rows for k in r})
+    return {"cols": cols, "rows": [[r.get(c) for c in cols] for r in rows]}
 
 
 def deal_sets(ls, cm):
@@ -165,7 +182,7 @@ def fetch_expansion(exp, cat, idx, tracked=frozenset(), cmk=None):
         cm = cm or idx.get(sf, (None, None))[1 if foil else 0]
         deals, cheap = deal_sets(ls, cm)
         recs.append({"vk": vk, "bp": bp, "name": b["name"], "sf": sf, "foil": foil, "set": exp["code"], "exp": exp["id"],
-                     "set_name": exp["name"], "price": logic.ref_price(ls, cm), "cm": cm, "cm_low": cm_low,
+                     "set_name": exp["name"], "price": logic.ref_price(ls, cm), "cm": cm, "cm_low": cm_low, "cm_chg": cm_day(b, foil, cmk),
                      "stock": sum(p["quantity"] for p in ls),
                      "stock_zero": sum(p["quantity"] for p in ls if logic.is_zero(p)),
                      "deals": deals, "cheap": cheap})
@@ -323,6 +340,12 @@ def main(argv=None):
         cur_by[vk][pid] = q
     for r in recs:
         r["sales"] = logic.estimate_sales(prev_by.get(r["vk"], {}), cur_by[r["vk"]]) if prev_snap else 0
+    # the per-expansion feed is a cached copy refreshed a few times a day: a run that sees exactly the previous run's
+    # listings learned nothing, and copying them into today's row would make every 24 h change read 0 until the next refresh
+    sig = format(zlib.crc32(_dump(sorted((r["vk"], r["price"], r["stock"]) for r in recs)).encode()), "x")
+    same_feed = not failed and sig == _read_id(st("feed.sig"))
+    if same_feed:
+        print("CardTrader feed unchanged since the previous run: history not updated")
     # failed/unfetched expansions keep their previous snapshot rows
     _write_snapshot(st("snapshot.csv.gz"), snap + [r for r in prev_snap if r[3] not in ok_ids])
     _write(st("snapshot.id"), run_id)
@@ -337,11 +360,12 @@ def main(argv=None):
         sales += sum(x[4] for x in old if x[0] == today)
         history[vk] = [x for x in old if x[0] != today] + [[today, price, cm, stock, sales]]
 
-    for r in recs:
+    for r in [] if same_feed else recs:
         if r["vk"] in history or (r["price"] is not None and r["price"] >= MIN_CENTS):
             add_row(r["vk"], r["price"], r["cm"], r["stock"], r["sales"])
     history = {k: v for k, v in ((k, [x for x in v if x[0] >= cutoff]) for k, v in history.items()) if v}
     save_history(a.state, history)
+    _write(st("feed.sig"), sig)
     _write(st("run.id"), run_id)
 
     # events
@@ -362,6 +386,13 @@ def main(argv=None):
 
     # radar
     radar, shards, bp_gid, vk_sales = [], defaultdict(dict), {}, {}
+    def vchg(v, n):
+        """One version's price change; None when it is over 3x Cardmarket: its cheap NM English Zero copies are gone
+        and a lone high listing is left, which is not a market move."""
+        if v["now"] is not None and v["cm"] and v["now"] > logic.OUTLIER * v["cm"]:
+            return None
+        return logic.change7([x[1] for x in history.get(v["vk"], [])], n)
+
     def last_price(vk):
         return next((x[1] for x in reversed(history.get(vk, [])) if x[1] is not None), None)
 
@@ -389,9 +420,11 @@ def main(argv=None):
                "risk": logic.risk_score(series, ev_by_name.get(cheap["name"], []), today,
                                         curr_names.get(cheap["name"], {}).get("edh")),
                "stock_chg7": logic.change7([x[3] for x in series]),
-               "price_chg7": logic.change7([x[1] for x in series]),
+               # price: the change most versions share, not the group's lowest price (logic.consensus)
+               "price_chg7": logic.consensus(vchg(v, 7) for v in g),
                "stock_chg1": logic.change7([x[3] for x in series], 2),
-               "price_chg1": logic.change7([x[1] for x in series], 2),
+               "price_chg1": logic.consensus(vchg(v, 2) for v in g),
+               "cm_chg1": logic.consensus(v["cm_chg"] for v in g),
                "edh": curr_names.get(cheap["name"], {}).get("edh"),
                "fmt": [f for f in logic.TRACKED_FORMATS
                        if curr_names.get(cheap["name"], {}).get("leg", {}).get(f) in ("legal", "restricted")],
@@ -418,7 +451,16 @@ def main(argv=None):
                               **play(r), **d}
                              for r in recs for (kl, kc), d in r[k].items()),
                             key=lambda d: -d["saving"])
-    deals = flat("deals")
+    deals, cheap = flat("deals"), flat("cheap")
+    # New deals: when each deal listing (any page, any profile) was first seen; None = already there before tracking began.
+    # ponytail: a listing in an expansion that failed this run drops out and comes back as new; fine while failures are rare
+    fs_path = st("first_seen.json")
+    prev_fs = _load(fs_path, None)
+    iso = now.strftime("%Y-%m-%dT%H:%M:%SZ")
+    first = {str(d["product_id"]): (prev_fs.get(str(d["product_id"]), iso) if prev_fs is not None else "") for d in deals + cheap}
+    _write(fs_path, _dump(first))
+    for d in deals + cheap:
+        d["first"] = first[str(d["product_id"])] or None
 
     out = lambda f: os.path.join(a.out, f)
     hdir = out("history")
@@ -430,18 +472,9 @@ def main(argv=None):
         _write(os.path.join(hdir, s + ".json"), _dump(d))
     # radar as columns + rows: the same 63k records without repeating the keys (about half the size)
     _write(out("radar.json"), _dump({"cols": RADAR_COLS, "rows": [[r.get(c) for c in RADAR_COLS] for r in radar]}))
-    _write(out("deals.json"), _dump(deals))
-    cheap = flat("cheap")
-    # New deals: when each deal listing (any page, any profile) was first seen; "" = already there before tracking began.
-    # ponytail: a listing in an expansion that failed this run drops out and comes back as new; fine while failures are rare
-    fs_path = st("first_seen.json")
-    prev_fs = _load(fs_path, None)
-    iso = now.strftime("%Y-%m-%dT%H:%M:%SZ")
-    first = {str(d["product_id"]): (prev_fs.get(str(d["product_id"]), iso) if prev_fs is not None else "") for d in deals + cheap}
-    _write(fs_path, _dump(first))
-    newest = lambda ds, lo: logic.hot_pick([dict(d, first=first[str(d["product_id"])]) for d in ds if first[str(d["product_id"])]],
-                                           curr_names, lo=lo, newest=True)
-    _write(out("cheap.json"), _dump(cheap))
+    _write(out("deals.json"), _dump(columns(deals)))
+    newest = lambda ds, lo: logic.hot_pick([d for d in ds if d["first"]], curr_names, lo=lo, newest=True)
+    _write(out("cheap.json"), _dump(columns(cheap)))
     _write(out("hot.json"), _dump(logic.hot_pick(deals, curr_names)))
     _write(out("hot_cheap.json"), _dump(logic.hot_pick(cheap, curr_names, lo=0)))
     _write(out("new.json"), _dump(newest(deals, logic.HOT_MIN)))

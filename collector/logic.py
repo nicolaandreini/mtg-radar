@@ -116,6 +116,13 @@ def change7(vals, n=7):
     return round((v[-1] - v[0]) / v[0], 4) if len(v) >= 2 and v[0] else None
 
 
+def consensus(changes):
+    """Change shared by most versions of a card: the median, and between the two middle values the one closer to 0.
+    One version moving alone is not a spike (nor is the group's lowest price jumping when its cheapest version sells out)."""
+    ch = sorted(c for c in changes if c is not None)
+    return min(ch[(len(ch) - 1) // 2: len(ch) // 2 + 1], key=abs) if ch else None
+
+
 def estimate_sales(prev, curr):
     if not prev:
         return 0

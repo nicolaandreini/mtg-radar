@@ -106,6 +106,12 @@ def test_change7():
     assert change7(list(range(1, 20))) == round((19 - 13) / 13, 4)
 
 
+def test_consensus():
+    assert consensus([0.3, 0.0]) == 0.0  # one version of two moving alone: no move
+    assert consensus([0.3, 0.0, None, 0.1]) == 0.1 and consensus([-0.2, -0.1]) == -0.1
+    assert consensus([0.2, 0.25, 0.3]) == 0.25 and consensus([None]) is None
+
+
 def V(name, price, foil=False, **kw):
     return {"name": name, "foil": foil, "price": price, **kw}
 
@@ -198,9 +204,9 @@ def test_hot_pick():
 
 def test_cm_index():
     from cardmarket import index
-    g = [{"idProduct": 1, "avg7": 2.5, "avg7-foil": None, "trend-foil": 9.99, "low": 1.8, "low-foil": 5},
+    g = [{"idProduct": 1, "avg1": 3, "avg7": 2.5, "avg7-foil": None, "trend-foil": 9.99, "low": 1.8, "low-foil": 5},
          {"idProduct": 2, "avg7": None, "trend": 262.86, "low": 199}]  # sealed: often no avg7, only trend
-    assert index(g) == {1: (250, None, 180, 500, None, 999), 2: (None, None, 19900, None, 26286, None)}
+    assert index(g) == {1: (250, None, 180, 500, None, 999, 300, None), 2: (None, None, 19900, None, 26286, None, None, None)}
 
 
 if __name__ == "__main__":
@@ -222,4 +228,5 @@ if __name__ == "__main__":
     test_diff_events()
     test_hot_pick()
     test_cm_index()
+    test_consensus()
     print("ok")

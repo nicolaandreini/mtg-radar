@@ -204,7 +204,23 @@ const EN = {
   "Prezzo in salita · 7 giorni": "Price rising · 7 days",
   "Stock in calo · 24 ore": "Stock falling · 24 hours",
   "Stock in calo · 7 giorni": "Stock falling · 7 days",
-  "Servono almeno 2 giorni di dati.": "At least 2 days of data are needed.",
+  "Nessuna carta in questa lista con i filtri scelti.": "No cards in this list with the chosen filters.",
+  "Cardmarket in salita · ieri vs media 7 gg": "Cardmarket rising · yesterday vs 7-day average",
+  "CM ieri": "CM yesterday",
+  "Media Cardmarket di ieri rispetto alla media a 7 giorni: conferma il movimento fuori da CardTrader":
+    "Yesterday's Cardmarket average vs the 7-day average: confirms the move outside CardTrader",
+  "Per le carte con più versioni conta la variazione condivisa dalla maggior parte delle versioni: una versione che si muove da sola non fa salire la carta. 24 ore = le ultime due letture diverse del listino CardTrader, che si aggiorna poche volte al giorno.":
+    "For cards with several versions the change shared by most versions counts: one version moving alone does not move the card. 24 hours = the last two different readings of the CardTrader listings, which refresh a few times a day.",
+  // offerte: data di aggiunta, dati nuovi
+  "Aggiunta": "Added",
+  "Aggiunte di recente": "Recently added",
+  "Aggiunte nelle ultime": "Added in the last",
+  "6 ore": "6 hours",
+  "24 ore": "24 hours",
+  "3 giorni": "3 days",
+  "7 giorni": "7 days",
+  "Già presente quando il sito ha iniziato a registrare le offerte": "Already listed when the site started recording deals",
+  "Dati nuovi: aggiorna la pagina": "New data: refresh the page",
   "Le carte che si muovono di più: prezzo Zero in salita e stock in calo, nelle ultime 24 ore e negli ultimi 7 giorni.":
     "The cards moving the most: Zero price rising and stock falling, over the last 24 hours and the last 7 days.",
   "Prezzo minimo €": "Minimum price €",

@@ -91,7 +91,9 @@ Un push su `main` non raccoglie dati: ripubblica solo il sito con i dati esisten
 - **Copia testo** (offerte): copia negli appunti link CardTrader con share_code, prezzo e copie della più economica, prossima offerta, media CM 7 gg (etichetta "Trend Cardmarket"), lingua, foil, condizione. Formato in `tgText` (`site/app.js`).
 - **Preferite** (stella ☆) su offerte, radar e movers: filtro "Solo preferite". Restano salvate nel browser.
 - **Margine su Cardmarket**: media CM 7 gg × (1 − commissione CM) − prezzo Zero × (1 + costi CT Zero). Commissioni modificabili nella pagina offerte (predefinite 5% e 0%). Si può ordinare per margine.
-- **Movers**: le 25 carte con prezzo in salita e stock in calo, a 24 ore e a 7 giorni.
+- **Movers**: le 25 carte con prezzo in salita e stock in calo, a 24 ore e a 7 giorni, più "Cardmarket in salita" (media di ieri `avg1` contro media a 7 giorni del price guide; colonna "CM ieri" come conferma).
+  - Variazione di prezzo di un gruppo = `logic.consensus` delle variazioni delle singole versioni (mediana, tra i due valori centrali quello più vicino a 0): una versione che si muove da sola non sposta il gruppo. Una versione con prezzo Zero oltre 3× Cardmarket (`logic.OUTLIER`) non conta: è rimasta una sola inserzione cara, non è un movimento di mercato.
+  - Il feed per espansione di CardTrader si aggiorna poche volte al giorno: se un giro vede gli stessi prezzi e stock del giro prima (impronta in `state/feed.sig`), lo storico non si aggiorna. Così "24 ore" confronta sempre le ultime due letture diverse e non una copia di ieri (prima del fix la lista 24 ore restava vuota per ore).
 - **EDHREC e formati**: posizione EDHREC (da Scryfall) come colonna e come segnale "domanda" nel rischio.
   - Pesi attuali: copertura 25, calo 25, accelerazione 20, gap 10, eventi 10, domanda 10.
   - Filtro per formato nel radar.
@@ -147,7 +149,8 @@ Scelta fatta il 01/12: Cloudflare Worker (token cifrato, codice nel repo). Le al
 - **Rivendibilità** (colonna, filtro "Rivendibilità ≥" e ordinamento in Offerte Zero e Sotto 2 €; `#how/resale`): `logic.resale_score` dà 0-100.
   - Dati di gioco da MTGGoldfish (`collector/goldfish.py`): pagine staples (all, creature, magie, terre: prime 50 ciascuna) di Standard, Pioneer, Modern, Legacy, Vintage, Pauper. Lette una volta al giorno (24 pagine, 1 s di pausa) e tenute in `state/staples.json`. Se Goldfish non risponde o una pagina non ha righe si tengono i dati del giorno prima.
   - Pesi in `logic.FORMAT_WEIGHTS` (modern 1, standard 1, pioneer 0,8, legacy 0,8, pauper 0,6, vintage 0,4); 25% dei mazzi = massimo (`FULL_SHARE`). EDHREC: prime 200 = 1, 2.000 = 0,5, 20.000 = 0. Gioco = il più alto tra competitivo e Commander, 75%; vendite stimate del gruppo del radar a 7 giorni, 25% (20 = massimo, `FULL_SALES`). Senza gruppo (sotto 0,30 €) conta solo il gioco.
-  - Ogni offerta in `deals.json` / `cheap.json` ha `rv`, `meta` (`[formato, quota, copie]`), `edh`, `sales7`.
+  - Ogni offerta in `deals.json` / `cheap.json` ha `rv`, `meta` (`[formato, quota, copie]`), `edh`, `sales7`, `first` (prima comparsa, colonna "Aggiunta" e filtro "Aggiunte nelle ultime"; `null` = già presente all'inizio del tracciamento). I due file sono in formato `{cols, rows}` come `radar.json` (circa metà del peso); `load()` nel sito li riporta a oggetti.
+  - Il sito rilegge `meta.json` ogni 5 minuti: se ci sono dati nuovi svuota la cache in memoria e mostra "Dati nuovi: aggiorna la pagina" (prima una scheda aperta mostrava per ore offerte già vendute).
 - **Stock minimo nel radar** (`logic.MIN_STOCK = 20`): il rischio si calcola solo per i gruppi con almeno 20 copie nello stock massimo degli ultimi 7 giorni (colonna `stock_max7` del radar). Vale anche per Verifica e avvisi Telegram. Radar e Movers hanno il filtro "Stock minimo (7 gg)", che parte da 20.
 - **Storico offerte tolto** (pagina, `week.json`, `deal_log.json`).
 

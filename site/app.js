@@ -36,14 +36,11 @@ async function load(path) {
   let r;
   try { r = await fetch(`./data/${path}`, { cache: "no-cache" }); } catch { r = null; }
   if (!r || !r.ok) throw new Error(path);
-  return (cache[path] = await r.json());
+  const j = await r.json();
+  // radar, deals and cheap are {cols, rows} (about half the size): back to an array of objects
+  return (cache[path] = j && j.cols && j.rows ? j.rows.map((row) => Object.fromEntries(j.cols.map((c, i) => [c, row[i]]))) : j);
 }
-// radar.json is {cols, rows} (smaller); older data was an array of objects
-async function loadRadar() {
-  if (cache.radarObjs) return cache.radarObjs;
-  const r = await load("radar.json");
-  return (cache.radarObjs = Array.isArray(r) ? r : r.rows.map((row) => Object.fromEntries(r.cols.map((c, i) => [c, row[i]]))));
-}
+const loadRadar = () => load("radar.json");
 
 // watchlist (preferite), saved in this browser only
 const WKEY = "mtgr-watch";
@@ -113,7 +110,7 @@ function pager(host, more, items, add) {
 }
 
 // ---------- deals ----------
-const D = { q: "", set: "", foil: "", min: "", max: "", disc: "", rv: "", lang: "en+it", cond: "nm-sp-mp", fav: "", vscm: "le",
+const D = { q: "", set: "", foil: "", min: "", max: "", disc: "", rv: "", age: "", lang: "en+it", cond: "nm-sp-mp", fav: "", vscm: "le",
   country: "", oneday: "", nowarn: "", sort: "best", dir: -1 };
 const DC = { ...D };  // filtri della pagina "Sotto 2 €"
 // "in linea con Cardmarket": prezzo Zero al massimo il 5% sopra la media CM a 7 giorni
@@ -207,6 +204,11 @@ const rvCell = (d) => d.rv == null ? "–" : [h("span", { class: "risk" + (d.rv 
   h("small", { class: "sub2" }, [...(d.meta || []).map(([f, q, c]) => `${FMT_AB[f] || f.toUpperCase()} ${Math.round(q * 100)}% ×${num(c, 1)}`),
     d.edh != null && "EDH #" + num(d.edh), d.sales7 != null && T("{n} vend./7 gg", { n: num(d.sales7, 1) })].filter(Boolean).map((x) => x.replace(/ /g, "\u00a0")).join(" · "))];  // a capo solo tra le parti
 const rvHelp = () => h("a", { class: "help", href: "#how/resale", onclick: (e) => e.stopPropagation(), title: T("Quanto è facile rivendere la carta (0-100): formati in cui è giocata, posizione EDHREC e vendite stimate. Clicca per i dettagli.") }, "?");
+// data di aggiunta: prima volta che il sito ha visto l'annuncio (null = già presente quando è iniziato il tracciamento)
+const firstCell = (d) => d.first
+  ? h("span", { title: new Date(d.first).toLocaleString(LOC, { dateStyle: "short", timeStyle: "short" }) }, ago(Date.parse(d.first)))
+  : h("span", { class: "muted", title: T("Già presente quando il sito ha iniziato a registrare le offerte") }, "–");
+const ageOk = (st, d) => st.age === "" || (d.first && Date.now() - Date.parse(d.first) <= st.age * 3600e3);
 const actCell = (d) => h("div", { class: "acts" }, h("a", { class: "btn sm", href: ctUrl(d.bp), target: "_blank", rel: "noopener" }, T("Compra →")), tgBtn(d, "btn sm ghost"));
 
 function dealRow(d) {
@@ -226,6 +228,7 @@ function dealRow(d) {
     h("td", {}, `${c(d.condition)} · ${(d.lang || "").toUpperCase()}`),
     h("td", { class: "num" }, marginEl(d)),
     h("td", { class: "num rv" }, rvCell(d)),
+    h("td", { class: "num" }, firstCell(d)),
     h("td", {}, actCell(d)));
 }
 
@@ -260,7 +263,7 @@ const strips = (cheap) => cheap
      hotStrip("new.json", T("New deals"), T("Le offerte comparse per ultime, le più recenti prima, con le stesse regole di Hot right now."), T("Nessuna offerta nuova per ora."))];
 
 const DEAL_COLS = [["name", T("Carta")], ["set_name", T("Espansione")], ["price", T("Min"), 1], ["next_price", T("Prossima"), 1],
-  ["cm", () => [T("CM 7 gg · da"), cmHelp()], 1], [null, T("Cond / Lingua")], ["margin", T("Margine"), 1], ["rv", () => [T("Rivendibilità"), rvHelp()], 1], [null, ""]];
+  ["cm", () => [T("CM 7 gg · da"), cmHelp()], 1], [null, T("Cond / Lingua")], ["margin", T("Margine"), 1], ["rv", () => [T("Rivendibilità"), rvHelp()], 1], ["first", T("Aggiunta"), 1], [null, ""]];
 const yesNo = [["", T("Tutte")], ["1", T("Sì")]];
 
 // cheap = pagina "Sotto 2 €": stessa tabella, dati cheap.json, filtri e strisce proprie
@@ -270,14 +273,14 @@ async function dealsPage(cheap = false) {
   const sets = [...new Map(all.map((d) => [d.set, d.set_name])).entries()].sort((a, b) => a[1].localeCompare(b[1]));
   const countries = [...new Set(all.map((d) => d.country).filter(Boolean))].map((c) => [c, countryName(c)]).sort((a, b) => a[1].localeCompare(b[1]));
   const body = h("tbody"), nav = h("p", { class: "pages" }), count = h("p", { class: "count" }), head = h("thead");
-  const sortSel = sel(S, "sort", [["best", T("Migliori")], ["discount", T("Sconto")], ["saving", T("Risparmio €")], ["margin", T("Margine su CM")], ["rv", T("Rivendibilità")],
+  const sortSel = sel(S, "sort", [["best", T("Migliori")], ["discount", T("Sconto")], ["saving", T("Risparmio €")], ["margin", T("Margine su CM")], ["rv", T("Rivendibilità")], ["first", T("Aggiunte di recente")],
     ["price", T("Prezzo")], ["next_price", T("Prossima offerta")], ["cm", T("CM media 7 gg")], ["name", T("Nome")], ["set_name", T("Espansione")]],
     () => { S.dir = ASC.has(S.sort) ? 1 : -1; update(); });
   const update = () => {
     const q = S.q.trim().toLowerCase();
     const items = sortItems(all.filter((d) =>
       (d.prof || "all") === S.lang && (d.pc || "all") === S.cond && (!q || d.name.toLowerCase().includes(q)) && (!S.set || d.set === S.set) && foilOk(S, d.foil) &&
-      priceOk(S, d.price) && (S.disc === "" || d.discount * 100 >= S.disc) && (S.rv === "" || (d.rv != null && d.rv >= S.rv)) && favOk(S, d.name) && (S.vscm !== "le" || cmOk(d)) &&
+      priceOk(S, d.price) && (S.disc === "" || d.discount * 100 >= S.disc) && (S.rv === "" || (d.rv != null && d.rv >= S.rv)) && ageOk(S, d) && favOk(S, d.name) && (S.vscm !== "le" || cmOk(d)) &&
       (!S.country || d.country === S.country) && (!S.oneday || d.one_day) && (!S.nowarn || !d.cond_warning)), S);
     count.textContent = T("{n} offerte", { n: num(items.length) });
     sortSel.value = S.sort;
@@ -294,6 +297,7 @@ async function dealsPage(cheap = false) {
     field(T("Rispetto a Cardmarket"), sel(S, "vscm", [["le", T("Sotto o in linea (≤ +5%)")], ["", T("Tutte")]], update)),
     field(T("Sconto ≥ %"), inp(S, "disc", { type: "number", min: 0, max: 100, placeholder: "0" }, update)),
     field(T("Rivendibilità ≥"), inp(S, "rv", { type: "number", min: 0, max: 100, placeholder: "0" }, update)),
+    field(T("Aggiunte nelle ultime"), sel(S, "age", [["", T("Tutte")], ["6", T("6 ore")], ["24", T("24 ore")], ["72", T("3 giorni")], ["168", T("7 giorni")]], update)),
     field(T("Paese venditore"), sel(S, "country", [["", T("Tutti")], ...countries], update)),
     field(T("Solo 1-Day Ready"), sel(S, "oneday", yesNo, update)),
     field(T("Nascondi ⚠ condizione peggiore"), sel(S, "nowarn", [["", T("No")], ["1", T("Sì")]], update)),
@@ -609,28 +613,33 @@ async function moversPage() {
   const host = h("div", { class: "movers" });
   const LISTS = [
     ["price_chg1", T("Prezzo in salita · 24 ore"), -1, "up"], ["price_chg7", T("Prezzo in salita · 7 giorni"), -1, "up"],
-    ["stock_chg1", T("Stock in calo · 24 ore"), 1, "up"], ["stock_chg7", T("Stock in calo · 7 giorni"), 1, "up"]];
+    ["stock_chg1", T("Stock in calo · 24 ore"), 1, "up"], ["stock_chg7", T("Stock in calo · 7 giorni"), 1, "up"],
+    ["cm_chg1", T("Cardmarket in salita · ieri vs media 7 gg"), -1, "up"]];
   const update = () => {
     // senza prezzo Cardmarket non si distingue un annuncio segnaposto (es. 1.000 €) da un prezzo vero: fuori dai movers
     const base = all.filter((g) => !g.stale_price && g.cm != null && foilOk(M, g.foil) && (M.min === "" || g.price >= M.min * 100) && stockOk(M, g));
     host.replaceChildren(...LISTS.map(([k, title, dir, cls]) => {
       const top = base.filter((g) => g[k] != null && g[k] * -dir > 0).sort((a, b) => (a[k] - b[k]) * dir).slice(0, 25);
       const st1 = k !== "stock_chg1";  // variazione dello stock rispetto al giorno prima (nella lista "stock 24 ore" è già la colonna principale)
+      const cm1 = k !== "cm_chg1";  // conferma da Cardmarket: media di ieri vs media a 7 giorni
       return h("div", { class: "box" }, h("h2", {}, title),
         top.length ? h("table", {}, h("thead", {}, h("tr", {}, h("th", {}, T("Carta")), h("th", { class: "num" }, T("Prezzo")),
-          h("th", { class: "num" }, T({ price_chg1: "Prezzo 24 h", price_chg7: "Prezzo 7 gg", stock_chg1: "Stock 24 h", stock_chg7: "Stock 7 gg" }[k])),
-          st1 ? h("th", { class: "num" }, T("Stock 24 h")) : null)),
+          h("th", { class: "num" }, T({ price_chg1: "Prezzo 24 h", price_chg7: "Prezzo 7 gg", stock_chg1: "Stock 24 h", stock_chg7: "Stock 7 gg", cm_chg1: "CM ieri" }[k])),
+          st1 ? h("th", { class: "num" }, T("Stock 24 h")) : null,
+          cm1 ? h("th", { class: "num", title: T("Media Cardmarket di ieri rispetto alla media a 7 giorni: conferma il movimento fuori da CardTrader") }, T("CM ieri")) : null)),
           h("tbody", {}, top.map((g) => h("tr", {},
           h("td", {}, h("div", { class: "who" }, star(g.name), img(g.sf, g.name), h("div", {},
             h("a", { class: "name", href: gidHref(g) }, g.name), h("div", { class: "set" }, setsOf(g), g.foil ? " · " + T("Foil") : "")))),
           h("td", { class: "num" }, eur(g.price)), h("td", { class: "num" }, pct(g[k], cls)),
-          st1 ? h("td", { class: "num" }, pct(g.stock_chg1, g.stock_chg1 < 0 ? "up" : "")) : null))))
-          : h("p", { class: "muted" }, T("Servono almeno 2 giorni di dati.")));
+          st1 ? h("td", { class: "num" }, pct(g.stock_chg1, g.stock_chg1 < 0 ? "up" : "")) : null,
+          cm1 ? h("td", { class: "num" }, pct(g.cm_chg1, g.cm_chg1 > 0 ? "up" : "")) : null))))
+          : h("p", { class: "muted" }, T("Nessuna carta in questa lista con i filtri scelti.")));
     }));
   };
   const page = h("section", {},
     h("h1", {}, T("Movers")),
     h("p", { class: "sub" }, T("Le carte che si muovono di più: prezzo Zero in salita e stock in calo, nelle ultime 24 ore e negli ultimi 7 giorni.")),
+    h("p", { class: "muted small" }, T("Per le carte con più versioni conta la variazione condivisa dalla maggior parte delle versioni: una versione che si muove da sola non fa salire la carta. 24 ore = le ultime due letture diverse del listino CardTrader, che si aggiorna poche volte al giorno.")),
     h("div", { class: "filters" },
       field(T("Prezzo minimo €"), inp(M, "min", { type: "number", min: 0, step: "any" }, update)), sminField(M, update),
       field(T("Foil"), sel(M, "foil", [["", T("Tutte")], ["1", T("Solo foil")], ["0", T("Non foil")]], update))),
@@ -771,9 +780,11 @@ function howPage() {
 }
 
 // ---------- router & footer ----------
-let token = 0;
+let token = 0, NEWDATA = false;
 async function route() {
   const t = ++token;
+  NEWDATA = false; document.querySelector("#stale .reload")?.remove();
+  const stl = document.getElementById("stale"); stl.hidden = !stl.textContent.trim();
   const hash = location.hash.slice(1) || "deals";
   const [name, ...rest] = hash.split("/");
   const key = ["deals", "cheap", "sealed", "how", "radar", "movers", "events", "verify", "card"].includes(name) ? name : "deals";
@@ -817,13 +828,19 @@ async function footer() {
   delete cache["meta.json"];  // la pagina resta aperta: si rilegge meta.json a ogni giro
   try {
     const m = await load("meta.json");
+    // la pagina resta aperta: con dati nuovi si svuota la cache (le offerte vendute spariscono al prossimo caricamento)
+    if (META_T != null && Date.parse(m.updated) !== META_T) {
+      for (const k of Object.keys(cache)) if (k !== "meta.json") delete cache[k];
+      NEWDATA = true;
+    }
     META_T = Date.parse(m.updated);
     META_DUR = m.finished ? Date.parse(m.finished) - META_T : null;
     upText();
     const warn = [];
     if (Date.now() - META_T > STALE_H * 3600e3) warn.push(T("⚠ Dati non aggiornati da più di {h} ore: i prezzi potrebbero essere vecchi.", { h: STALE_H }));
     if (m.expansions_failed > 0) warn.push(T("⚠ {n} edizioni non aggiornate in questo giro.", { n: num(m.expansions_failed) }));
-    s.hidden = !warn.length; s.textContent = warn.join(" ");
+    s.hidden = !warn.length && !NEWDATA;
+    s.replaceChildren(warn.join(" "), NEWDATA ? h("button", { type: "button", class: "btn sm reload", onclick: route }, T("Dati nuovi: aggiorna la pagina")) : "");
   } catch {
     META_T = null;
     document.getElementById("upbar").className = "upbar old";
