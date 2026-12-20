@@ -78,10 +78,7 @@ assert load_radar()[0]["sets"] in (["aaa"], ["bbb"])
 assert len(os.listdir(st + "/history")) == 64 and not os.path.exists(st + "/history.json.gz")
 shard = json.load(open(out + f"/history/{zlib.crc32(b'Bolt') % 512}.json"))  # site shard: radar record + series
 assert shard["Bolt|n|10"]["radar"]["price"] == 100 and len(shard["Bolt|n|10"]["series"]) == 1
-assert not os.path.exists(out + "/week.json") and not os.path.exists(st + "/deal_log.json")
-open(st + "/deal_log.json", "w").write("{}"); open(out + "/week.json", "w").write("[]")  # leftovers of older runs
-collect.main(args)
-assert not os.path.exists(out + "/week.json") and not os.path.exists(st + "/deal_log.json")
+assert os.path.exists(out + "/week.json") and os.path.exists(st + "/deal_log.json")
 
 qty[1] = 6  # (b) same day, 4 sold; then 3 more sold: sales accumulate
 collect.main(args)
@@ -186,6 +183,7 @@ ct.products = lambda e: {"10": [Z(1, 300, 9, mtg_language="en", condition="Near 
 collect.main(args)
 deals = rows_of("deals.json")
 assert deals and all(d["cm_low"] == 180 for d in deals), deals
+assert not deals[0]["live"]  # live recheck offline here: not verified
 assert deals[0]["meta"] == [["modern", 0.26, 3.5]] and deals[0]["rv"] > 0 and "sales7" in deals[0] and "edh" in deals[0], deals[0]
 assert rows_of("cheap.json") == []  # Bolt 3 euro: not under 2 euro
 assert [d["name"] for d in json.load(open(out + "/hot.json"))] == ["Bolt"]  # NM, 3 < 6 euro avg7, legal in modern
@@ -208,6 +206,8 @@ ct.blueprint_products = lambda bp: {"10": [Z(2, 1000, 1, mtg_language="en", cond
 collect.main(args)
 assert rows_of("deals.json") == [] and json.load(open(out + "/new.json")) == []
 assert json.load(open(out + "/meta.json"))["rechecked"] == [1, 1]
+wk = {d["product_id"]: d for d in rows_of("week.json")}
+assert wk[9]["status"] == "sold" and wk[9]["end"], wk  # the week page knows the deal of the previous run is gone
 ct.blueprint_products = _offline
 # (j) Cardmarket reference: avg7 from any id beats a trend-only id; trend only when no id has avg7
 cmk = {1: (None, None, 100, None, 300, None), 2: (250, None, 180, None, 260, None)}
@@ -288,4 +288,18 @@ try:
 except ValueError:
     pass
 goldfish._get = real_get
+
+# ---- deal log ("Migliori della settimana"): active -> sold / repriced / ended; a live recheck beats the lagging feed ----
+now0 = datetime(2026, 12, 1, 10, tzinfo=timezone.utc)
+log = {}
+mk = lambda pid, price, exp=1, bp=1: {"product_id": pid, "prof": "en+it", "pc": "nm-sp-mp", "exp": exp, "bp": bp, "name": "X",
+                                      "set_name": "S", "sf": None, "foil": False, "price": price, "next_price": 900, "discount": .5,
+                                      "saving": 400, "lang": "en", "condition": "Near Mint", "cm": 800, "qty": 1, "country": "IT", "rv": 50}
+w = collect.update_deal_log(log, [mk(1, 400), mk(2, 400), mk(3, 400), mk(4, 400, exp=2), mk(5, 400, bp=7)], {}, {}, {1, 2}, now0)
+assert [x["status"] for x in w] == ["active"] * 5 and w[0]["rv"] == 50
+# 5: still in the feed at the same price, but the live recheck of its card no longer has it -> sold
+w = {x["product_id"]: x for x in collect.update_deal_log(log, [], {2: 450, 3: 400, 5: 400}, {7: {9: 100}}, {1}, now0 + timedelta(hours=1))}
+assert w[1]["status"] == "sold" and w[2]["status"] == "repriced" and w[3]["status"] == "ended" and w[4]["status"] == "active"
+assert w[5]["status"] == "sold" and w[5]["end"] == "2026-12-01T11:00:00Z"
+assert collect.update_deal_log(log, [], {}, {}, {1, 2}, now0 + timedelta(days=8)) == []  # older than 7 days: dropped
 print("ok")

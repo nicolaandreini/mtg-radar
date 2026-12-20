@@ -111,7 +111,7 @@ function pager(host, more, items, add) {
 
 // ---------- deals ----------
 const D = { q: "", set: "", foil: "", min: "", max: "", disc: "", rv: "", age: "", lang: "en+it", cond: "nm-sp-mp", fav: "", vscm: "le",
-  country: "", oneday: "", nowarn: "", sort: "best", dir: -1 };
+  country: "", oneday: "", nowarn: "", sort: "best", dir: -1, c1: "discount", c2: "rv" };
 const DC = { ...D };  // filtri della pagina "Sotto 2 €"
 // "in linea con Cardmarket": prezzo Zero al massimo il 5% sopra la media CM a 7 giorni
 const CM_TOL = 1.05;
@@ -155,7 +155,22 @@ const cmpBy = (k, dir) => (a, b) => {
 };
 // "migliori": prima le offerte sotto o in linea con Cardmarket, poi sconto e risparmio più alti
 const bestCmp = (a, b) => cmOk(b) - cmOk(a) || b.discount - a.discount || b.saving - a.saving;
-const sortItems = (items, st) => [...items].sort(st.sort === "best" ? bestCmp : cmpBy(st.sort, st.dir));
+// punteggio combinato: posizione media dell'offerta nelle classifiche dei due criteri scelti (c1, c2); dir -1 = più alto è meglio
+const COMBO = [["discount", T("Sconto %"), -1], ["saving", T("Risparmio €"), -1], ["margin", T("Margine su CM"), -1], ["rv", T("Rivendibilità"), -1],
+  ["first", T("Aggiunte di recente"), -1], ["price", T("Prezzo più basso"), 1]];
+function comboSort(items, st) {
+  const rank = (k) => {
+    const dir = (COMBO.find((c) => c[0] === k) || [k, "", -1])[2];
+    return new Map([...items].sort(cmpBy(k, dir)).map((d, i) => [d, sortVal(d, k) == null ? items.length : i]));
+  };
+  const r1 = rank(st.c1), r2 = rank(st.c2), sc = (d) => r1.get(d) + r2.get(d);
+  return [...items].sort((a, b) => sc(a) - sc(b) || b.discount - a.discount);
+}
+const sortItems = (items, st) => st.sort === "combo" ? comboSort(items, st) : [...items].sort(st.sort === "best" ? bestCmp : cmpBy(st.sort, st.dir));
+const comboFields = (st, update) => {
+  const opts = COMBO.map(([k, l]) => [k, l]);
+  return [field(T("Combinato: criterio 1"), sel(st, "c1", opts, update)), field(T("Combinato: criterio 2"), sel(st, "c2", opts, update))];
+};
 const ASC = new Set(["name", "set_name", "price", "next_price"]);
 
 // intestazione ordinabile: cols = [[chiave di ordinamento | null, etichetta (o funzione che la crea), numerica?]]
@@ -229,6 +244,7 @@ function dealRow(d) {
     h("td", { class: "num" }, marginEl(d)),
     h("td", { class: "num rv" }, rvCell(d)),
     h("td", { class: "num" }, firstCell(d)),
+    h("td", {}, liveCell(d)),
     h("td", {}, actCell(d)));
 }
 
@@ -263,7 +279,11 @@ const strips = (cheap) => cheap
      hotStrip("new.json", T("New deals"), T("Le offerte comparse per ultime, le più recenti prima, con le stesse regole di Hot right now."), T("Nessuna offerta nuova per ora."))];
 
 const DEAL_COLS = [["name", T("Carta")], ["set_name", T("Espansione")], ["price", T("Min"), 1], ["next_price", T("Prossima"), 1],
-  ["cm", () => [T("CM 7 gg · da"), cmHelp()], 1], [null, T("Cond / Lingua")], ["margin", T("Margine"), 1], ["rv", () => [T("Rivendibilità"), rvHelp()], 1], ["first", T("Aggiunta"), 1], [null, ""]];
+  ["cm", () => [T("CM 7 gg · da"), cmHelp()], 1], [null, T("Cond / Lingua")], ["margin", T("Margine"), 1], ["rv", () => [T("Rivendibilità"), rvHelp()], 1], ["first", T("Aggiunta"), 1], ["live", T("Stato")], [null, ""]];
+// stato di un'offerta attuale: ricontrollata live su CardTrader durante l'ultimo aggiornamento (il listino per espansione è in ritardo)
+const liveCell = (d) => d.live
+  ? h("span", { class: "badge cm", title: T("Annuncio ricontrollato live su CardTrader durante l'ultimo aggiornamento: era ancora in vendita a questo prezzo") }, T("Attiva ✓"))
+  : h("span", { class: "badge", title: T("Non è stato possibile ricontrollarla live: potrebbe essere già venduta") }, T("Non verificata"));
 const yesNo = [["", T("Tutte")], ["1", T("Sì")]];
 
 // cheap = pagina "Sotto 2 €": stessa tabella, dati cheap.json, filtri e strisce proprie
@@ -273,10 +293,12 @@ async function dealsPage(cheap = false) {
   const sets = [...new Map(all.map((d) => [d.set, d.set_name])).entries()].sort((a, b) => a[1].localeCompare(b[1]));
   const countries = [...new Set(all.map((d) => d.country).filter(Boolean))].map((c) => [c, countryName(c)]).sort((a, b) => a[1].localeCompare(b[1]));
   const body = h("tbody"), nav = h("p", { class: "pages" }), count = h("p", { class: "count" }), head = h("thead");
-  const sortSel = sel(S, "sort", [["best", T("Migliori")], ["discount", T("Sconto")], ["saving", T("Risparmio €")], ["margin", T("Margine su CM")], ["rv", T("Rivendibilità")], ["first", T("Aggiunte di recente")],
+  const sortSel = sel(S, "sort", [["best", T("Migliori")], ["combo", T("Punteggio combinato")], ["discount", T("Sconto")], ["saving", T("Risparmio €")], ["margin", T("Margine su CM")], ["rv", T("Rivendibilità")], ["first", T("Aggiunte di recente")],
     ["price", T("Prezzo")], ["next_price", T("Prossima offerta")], ["cm", T("CM media 7 gg")], ["name", T("Nome")], ["set_name", T("Espansione")]],
     () => { S.dir = ASC.has(S.sort) ? 1 : -1; update(); });
+  const combo = comboFields(S, () => update());
   const update = () => {
+    combo.forEach((f) => (f.hidden = S.sort !== "combo"));
     const q = S.q.trim().toLowerCase();
     const items = sortItems(all.filter((d) =>
       (d.prof || "all") === S.lang && (d.pc || "all") === S.cond && (!q || d.name.toLowerCase().includes(q)) && (!S.set || d.set === S.set) && foilOk(S, d.foil) &&
@@ -302,7 +324,7 @@ async function dealsPage(cheap = false) {
     field(T("Solo 1-Day Ready"), sel(S, "oneday", yesNo, update)),
     field(T("Nascondi ⚠ condizione peggiore"), sel(S, "nowarn", [["", T("No")], ["1", T("Sì")]], update)),
     favField(S, update),
-    field(T("Ordina per"), sortSel),
+    field(T("Ordina per"), sortSel), ...combo,
     field(T("Comm. Cardmarket %"), h("input", { type: "number", min: 0, max: 50, step: "any", value: FEES.cm, class: "fee",
       oninput: debounce((e) => { FEES.cm = +e.target.value || 0; localStorage.setItem("mtgr-fees", JSON.stringify(FEES)); update(); }) })),
     field(T("Costi CT Zero %"), h("input", { type: "number", min: 0, max: 50, step: "any", value: FEES.ct, class: "fee",
@@ -648,6 +670,77 @@ async function moversPage() {
   return page;
 }
 
+// ---------- migliori della settimana: offerte Zero degli ultimi 7 giorni e il loro stato ----------
+const W = { q: "", set: "", foil: "", min: "", max: "", lang: "en+it", cond: "nm-sp-mp", status: "", sort: "first", dir: -1, c1: "discount", c2: "rv" };
+// ordine della colonna Stato (crescente): prima le attive
+const STATUS = { active: [T("Attiva"), "cm"], repriced: [T("Riprezzata"), "warn"], ended: [T("Non più un affare"), ""], sold: [T("Venduta o ritirata"), ""] };
+const ST_ORD = Object.keys(STATUS);
+function fmtDur(ms) {
+  const m = Math.max(0, Math.round(ms / 60000));
+  return m < 60 ? T("{n} min", { n: m }) : m < 1440 ? T("{h} h {m} min", { h: Math.floor(m / 60), m: m % 60 }) : T("{d} g {h} h", { d: Math.floor(m / 1440), h: Math.floor((m % 1440) / 60) });
+}
+const WEEK_COLS = [["name", T("Carta")], ["set_name", T("Espansione")], ["price", T("Min"), 1], ["next_price", T("Prossima"), 1], ["cm", T("CM 7 gg"), 1],
+  [null, T("Cond / Lingua")], [null, T("Spedizione")], ["rv", T("Rivendibilità"), 1], ["st", T("Stato")], ["first", T("Vista il"), 1], ["dur", T("Durata"), 1], [null, ""]];
+async function weekPage() {
+  const all = (await load("week.json")).map((d) => ({ ...d, st: ST_ORD.indexOf(d.status), dur: Date.parse(d.end || d.last) - Date.parse(d.first) }));
+  const body = h("tbody"), nav = h("p", { class: "pages" }), count = h("p", { class: "count" }), head = h("thead");
+  const c = (x) => COND[x] || x;
+  const sortSel = sel(W, "sort", [["first", T("Viste di recente")], ["st", T("Stato (prima le attive)")], ["combo", T("Punteggio combinato")], ["discount", T("Sconto")],
+    ["saving", T("Risparmio €")], ["rv", T("Rivendibilità")], ["price", T("Prezzo")], ["dur", T("Durata")]],
+    () => { W.dir = ASC.has(W.sort) || W.sort === "st" ? 1 : -1; update(); });
+  const combo = comboFields(W, () => update());
+  const row = (d) => {
+    const [label, cls] = STATUS[d.status] || [d.status, ""];
+    return h("tr", {},
+      h("td", {}, h("div", { class: "who" }, star(d.name), img(d.sf, d.name), h("div", {},
+        h("a", { class: "name", href: ctUrl(d.bp), target: "_blank", rel: "noopener" }, d.name),
+        d.foil && h("div", { class: "badges" }, h("span", { class: "badge foil" }, T("Foil")))))),
+      h("td", { class: "wrap2" }, d.set_name),
+      h("td", { class: "num" }, h("b", {}, eur(d.price)), " ", discEl(d)),
+      h("td", { class: "num" }, eur(d.next_price), h("small", { class: "sub2" }, `+${eur(d.saving)}`)),
+      h("td", { class: "num" }, cmCell(d)),
+      h("td", {}, `${c(d.condition)} · ${(d.lang || "").toUpperCase()}`),
+      h("td", {}, countryName(d.country)),
+      h("td", { class: "num" }, d.rv == null ? "–" : h("span", { class: "risk" + (d.rv >= 67 ? " ok" : d.rv >= 34 ? " mid" : "") }, d.rv)),
+      h("td", {}, h("span", { class: "badge " + cls, title: d.end ? T("dal {d}", { d: new Date(d.end).toLocaleString(LOC, { dateStyle: "short", timeStyle: "short" }) }) : null }, label)),
+      h("td", { class: "num" }, new Date(d.first).toLocaleString(LOC, { dateStyle: "short", timeStyle: "short" })),
+      h("td", { class: "num" }, fmtDur(d.dur)),
+      h("td", {}, d.status === "active" ? h("a", { class: "btn sm", href: ctUrl(d.bp), target: "_blank", rel: "noopener" }, T("Compra →")) : ""));
+  };
+  const update = () => {
+    combo.forEach((f) => (f.hidden = W.sort !== "combo"));
+    sortSel.value = W.sort;
+    const q = W.q.trim().toLowerCase();
+    const inProf = all.filter((d) => d.profs.some(([l, k]) => l === W.lang && k === W.cond));
+    const items = sortItems(inProf.filter((d) => (!W.status || d.status === W.status) && (!q || d.name.toLowerCase().includes(q))
+      && (!W.set || d.set_name === W.set) && foilOk(W, d.foil) && priceOk(W, d.price)), W);
+    const gone = inProf.filter((d) => d.status === "sold");
+    count.textContent = T("{n} offerte mostrate · negli ultimi 7 giorni {t}, di cui {a} ancora attive e {g} vendute o ritirate", {
+      n: num(items.length), t: num(inProf.length), a: num(inProf.filter((d) => d.status === "active").length), g: num(gone.length) })
+      + (gone.length ? T(", durata mediana {d}", { d: fmtDur(gone.map((d) => d.dur).sort((x, y) => x - y)[gone.length >> 1]) }) : "");
+    head.replaceChildren(sortHead(W, WEEK_COLS, update, new Set([...ASC, "st"])));
+    pages(body, nav, items, (s) => s.map(row));
+    if (!items.length) body.replaceChildren(h("tr", {}, h("td", { colspan: WEEK_COLS.length, class: "muted" }, T("Nessuna offerta con questi filtri."))));
+  };
+  const profs = [...new Set(all.flatMap((d) => d.profs.map(([l]) => l)))].sort(sortLangs);
+  if (profs.length && !profs.includes(W.lang)) W.lang = profs[0];
+  const sets = [...new Set(all.map((d) => d.set_name))].sort().map((s) => [s, s]);
+  const page = h("section", {},
+    h("h1", {}, T("Migliori della settimana")),
+    h("p", { class: "sub" }, T("Le offerte Zero degli ultimi 7 giorni e che fine hanno fatto: ancora attive, riprezzate, non più un affare o vendute (o ritirate), e quanto sono durate.")),
+    h("p", { class: "muted small" }, T("Lo stato si aggiorna a ogni giro del collector (ogni ora): un'offerta attiva potrebbe essere stata comprata nel frattempo.")),
+    filterBar(W, update, sets, [
+      field(T("Lingua"), sel(W, "lang", (profs.length ? profs : ["en+it"]).map((k) => [k, langLabel(k)]), update)),
+      field(T("Condizioni"), sel(W, "cond", CONDS, update)),
+      field(T("Stato"), sel(W, "status", [["", T("Tutti")], ...Object.entries(STATUS).map(([k, [l]]) => [k, l])], update)),
+      field(T("Ordina per"), sortSel), ...combo]),
+    count,
+    h("div", { class: "tablewrap" }, h("table", { class: "deals" }, head, body)),
+    nav);
+  update();
+  return page;
+}
+
 // ---------- le mie carte Cardmarket (mkm/stock.json esportato con mkm/snippet_prezzi_italia.js) ----------
 // "da aggiornare": il tuo prezzo si scosta dal trend Cardmarket di almeno pct % e almeno eur €
 // riferimento per lo scarto: "it" = offerta più bassa dei venditori italiani (snapshot dell'export), "trend" = trend Cardmarket (ogni giorno)
@@ -846,13 +939,13 @@ const HOW = [
     "The Telegram bot t.me/MTG_radar_bot sends new top deals and alerts on the cards you follow (/segui card name). The bot speaks Italian."] },
   { id: "faq", it: ["Domande frequenti",
     "",
-    ["Perché un'offerta è sparita? Qualcuno l'ha comprata, il venditore l'ha ritirata o ha cambiato prezzo.",
+    ["Perché un'offerta è sparita? Qualcuno l'ha comprata, il venditore l'ha ritirata o ha cambiato prezzo. Migliori della settimana mostra che fine hanno fatto.",
      "È il prezzo più basso ovunque? No: è il prezzo Zero più basso su CardTrader. Confrontalo con Cardmarket usando le colonne CM.",
      "Cosa vuol dire ⚠? Che la copia più economica è in condizione peggiore (MP o peggio) della seconda: lo sconto è in parte dovuto alla condizione.",
      "Il sito è collegato a CardTrader? No, è un progetto indipendente. I link verso CardTrader contengono un codice referral che sostiene il sito senza costi per te."]],
     en: ["FAQ",
     "",
-    ["Why did a deal disappear? Someone bought it, or the seller withdrew it or changed the price.",
+    ["Why did a deal disappear? Someone bought it, or the seller withdrew it or changed the price. Best of the week shows what happened to it.",
      "Is it the lowest price anywhere? No: it is the lowest Zero price on CardTrader. Compare it with Cardmarket using the CM columns.",
      "What does ⚠ mean? The cheapest copy is in worse condition (MP or worse) than the next one: part of the discount comes from the condition.",
      "Is the site linked to CardTrader? No, it is an independent project. Links to CardTrader carry a referral code that supports the site at no cost to you."]] },
@@ -876,13 +969,13 @@ async function route() {
   const stl = document.getElementById("stale"); stl.hidden = !stl.textContent.trim();
   const hash = location.hash.slice(1) || "deals";
   const [name, ...rest] = hash.split("/");
-  const key = ["deals", "cheap", "sealed", "how", "radar", "movers", "events", "verify", "card", "mkm"].includes(name) ? name : "deals";
+  const key = ["deals", "cheap", "sealed", "how", "week", "radar", "movers", "events", "verify", "card", "mkm"].includes(name) ? name : "deals";
   document.querySelectorAll("#nav a").forEach((a) => a.classList.toggle("on", a.dataset.r === (key === "card" ? "radar" : key)));
   charts.forEach((c) => c.destroy()); charts = []; pending = [];
   app.replaceChildren(h("p", { class: "msg" }, T("Caricamento…")));
   let view;
   try {
-    view = await ({ deals: () => dealsPage(), cheap: () => dealsPage(true), sealed: sealedPage, how: howPage, radar: radarPage, movers: moversPage, events: eventsPage, verify: verifyPage, mkm: mkmPage, card: () => cardPage(decodeURIComponent(rest.join("/"))) }[key])();
+    view = await ({ deals: () => dealsPage(), cheap: () => dealsPage(true), sealed: sealedPage, how: howPage, week: weekPage, radar: radarPage, movers: moversPage, events: eventsPage, verify: verifyPage, mkm: mkmPage, card: () => cardPage(decodeURIComponent(rest.join("/"))) }[key])();
   } catch (e) {
     view = errBox(e.message || "dati");
   }

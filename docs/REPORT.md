@@ -97,6 +97,10 @@ Un push su `main` non raccoglie dati: ripubblica solo il sito con i dati esisten
 - **EDHREC e formati**: posizione EDHREC (da Scryfall) come colonna e come segnale "domanda" nel rischio.
   - Pesi attuali: copertura 25, calo 25, accelerazione 20, gap 10, eventi 10, domanda 10.
   - Filtro per formato nel radar.
+- **Migliori della settimana** (`week.json`, stato in `deal_log.json`): offerte Zero degli ultimi 7 giorni con stato (attiva, riprezzata, non più un affare, venduta o ritirata) e durata; il prezzo attuale viene dal ricontrollo live della carta se c'è, altrimenti dal listino dell'espansione.
+- **Stato nelle offerte** (`live` in `deals.json`/`cheap.json`): "Attiva ✓" se l'annuncio è stato ricontrollato live durante l'ultimo giro.
+- **Punteggio combinato** (sito): ordina per posizione media in due classifiche a scelta (es. sconto + rivendibilità).
+- **Le mie carte** (`mkm.json`, storico trend in `mkm_trend.json`): stock Cardmarket di Nicola da `mkm/stock.json` (snippet `mkm/snippet_prezzi_italia.js`) confrontato col trend del price guide.
 - **Verifica del radar** (`verify.json`, stato in `risk_log.json.gz`):
   - ogni giorno annota 300 carte ad alto rischio e 300 a basso rischio;
   - dopo 7 e 14 giorni confronta i prezzi, così si possono tarare i pesi.
