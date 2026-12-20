@@ -281,7 +281,7 @@ const strips = (cheap) => cheap
 const DEAL_COLS = [["name", T("Carta")], ["set_name", T("Espansione")], ["price", T("Min"), 1], ["next_price", T("Prossima"), 1],
   ["cm", () => [T("CM 7 gg · da"), cmHelp()], 1], [null, T("Cond / Lingua")], ["margin", T("Margine"), 1], ["rv", () => [T("Rivendibilità"), rvHelp()], 1], ["first", T("Aggiunta"), 1], ["live", T("Stato")], [null, ""]];
 // stato di un'offerta attuale: ricontrollata live su CardTrader durante l'ultimo aggiornamento (il listino per espansione è in ritardo)
-const liveCell = (d) => d.live
+const liveCell = (d) => d.live == null ? "–" : d.live
   ? h("span", { class: "badge cm", title: T("Annuncio ricontrollato live su CardTrader durante l'ultimo aggiornamento: era ancora in vendita a questo prezzo") }, T("Attiva ✓"))
   : h("span", { class: "badge", title: T("Non è stato possibile ricontrollarla live: potrebbe essere già venduta") }, T("Non verificata"));
 const yesNo = [["", T("Tutte")], ["1", T("Sì")]];
