@@ -15,6 +15,7 @@ import cardmarket
 import ct
 import goldfish
 import logic
+import mkm
 import notify
 import scryfall
 
@@ -275,6 +276,7 @@ def main(argv=None):
     ap.add_argument("--out", required=True)
     ap.add_argument("--limit", type=int)
     ap.add_argument("--bulk", default="out/default_cards.json")
+    ap.add_argument("--mkm", default="mkm/stock.json")
     a = ap.parse_args(argv)
     now = datetime.now(timezone.utc)
     today = now.strftime("%Y-%m-%d")
@@ -489,6 +491,14 @@ def main(argv=None):
     for f in (st("deal_log.json"), out("week.json")):  # leftovers of the removed deal history page
         if os.path.exists(f):
             os.remove(f)
+    if cmk and os.path.exists(a.mkm):  # without the guide, keep yesterday's mkm.json and its trend history
+        try:
+            stock = _load(a.mkm, {})
+            mine, mh = mkm.rows(stock["rows"], cmk, _load(st("mkm_trend.json"), {}), today)
+            _write(st("mkm_trend.json"), _dump(mh))
+            _write(out("mkm.json"), _dump({"exported": stock.get("exported"), "rows": mine}))
+        except Exception as e:  # a bad export must not stop the collection
+            print(f"mkm stock skipped: {type(e).__name__} {e}", file=sys.stderr)
     verify = update_risk_log(a.state, radar, today)
     _write(out("verify.json"), _dump(verify))
     notify.run(a.state, radar, deals, today, bp_gid)

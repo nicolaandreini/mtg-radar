@@ -31,6 +31,7 @@ const EN = {
   "Eventi": "Events",
   "Verifica": "Check",
   "Come funziona": "How it works",
+  "Le mie carte": "My cards",
   "Sezioni": "Sections",
   "Lingua del sito": "Site language",
   "Caricamento…": "Loading…",

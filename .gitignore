@@ -6,3 +6,6 @@ __pycache__/
 .superpowers/
 site/data/
 .wrangler/
+mkm/*
+!mkm/snippet_prezzi_italia.js
+!mkm/stock.json

@@ -204,9 +204,26 @@ def test_hot_pick():
 
 def test_cm_index():
     from cardmarket import index
-    g = [{"idProduct": 1, "avg1": 3, "avg7": 2.5, "avg7-foil": None, "trend-foil": 9.99, "low": 1.8, "low-foil": 5},
+    g = [{"idProduct": 1, "avg1": 3, "avg7": 2.5, "avg7-foil": None, "trend-foil": 9.99, "low": 1.8, "low-foil": 5, "avg30": 2},
          {"idProduct": 2, "avg7": None, "trend": 262.86, "low": 199}]  # sealed: often no avg7, only trend
-    assert index(g) == {1: (250, None, 180, 500, None, 999, 300, None), 2: (None, None, 19900, None, 26286, None, None, None)}
+    assert index(g) == {1: (250, None, 180, 500, None, 999, 300, None, 200, None),
+                        2: (None, None, 19900, None, 26286, None, None, None, None, None)}
+
+
+def test_mkm():
+    from mkm import rows
+    cmk = {5: (200, 900, 150, 700, 210, 1000, 220, 950, 190, 800)}
+    stock = [{"a": 1, "p": 5, "f": False, "eur": 300}, {"a": 2, "p": 5, "f": True, "eur": 900}, {"a": 3, "p": 6, "eur": 50},
+             {"a": 4, "p": 5, "f": False, "eur": 250}]
+    hist = {"5:0": [["2026-11-01", 100], ["2026-12-10", 180], ["2026-12-14", 190], ["2026-12-20", 1]], "6:0": [["2026-12-01", 40]]}
+    out, h = rows(stock, cmk, hist, "2026-12-20")
+    assert out[0]["trend"] == 210 and out[0]["avg1"] == 220 and out[0]["avg7"] == 200 and out[0]["avg30"] == 190 and out[0]["low"] == 150
+    assert out[1]["trend"] == 1000 and out[1]["avg30"] == 800 and out[1]["t7"] is None  # foil prices, no foil history yet
+    assert out[0]["t7"] == 180 and out[0]["t30"] == 100 and out[3]["t7"] == 180  # same product twice: one history row
+    assert out[2]["trend"] is None and out[2]["t7"] == 40  # not in the guide today: history kept as is
+    assert h == {"5:0": [["2026-11-01", 100], ["2026-12-10", 180], ["2026-12-14", 190], ["2026-12-20", 210]], "5:1": [["2026-12-20", 1000]],
+                 "6:0": [["2026-12-01", 40]]}
+    assert rows([], cmk, hist, "2026-12-20")[1] == {}  # sold out: history dropped
 
 
 if __name__ == "__main__":
@@ -228,5 +245,6 @@ if __name__ == "__main__":
     test_diff_events()
     test_hot_pick()
     test_cm_index()
+    test_mkm()
     test_consensus()
     print("ok")

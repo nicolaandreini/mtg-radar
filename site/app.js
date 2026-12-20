@@ -648,6 +648,95 @@ async function moversPage() {
   return page;
 }
 
+// ---------- le mie carte Cardmarket (mkm/stock.json esportato con mkm/snippet_prezzi_italia.js) ----------
+// "da aggiornare": il tuo prezzo si scosta dal trend Cardmarket di almeno pct % e almeno eur €
+// riferimento per lo scarto: "it" = offerta più bassa dei venditori italiani (snapshot dell'export), "trend" = trend Cardmarket (ogni giorno)
+const K = { q: "", set: "", foil: "", show: "todo", ref: "it", pct: "15", eur: "0.2", sort: "dabs", dir: -1 };
+// prezzi già cambiati su Cardmarket, salvati in questo browser: {idArticle: [prezzo nell'export, nuovo prezzo]}.
+// Valgono finché un nuovo export ha ancora il vecchio prezzo; poi conta l'export.
+const KKEY = "mtgr-mkm";
+const kset = JSON.parse(localStorage.getItem(KKEY) || "{}");
+const chg = (now, then) => (now != null && then ? now / then - 1 : null);
+const MKM_COLS = [["name", T("Carta")], ["mine", T("Tuo prezzo"), 1], ["itmin", T("Min Italia"), 1], ["trend", T("Trend CM"), 1], ["gap", T("Scarto"), 1], ["dabs", T("Scarto €"), 1],
+  ["c7", T("Trend 7 gg"), 1], ["c30", T("Trend 30 gg"), 1], [null, T("Nuovo prezzo")]];
+async function mkmPage() {
+  const data = await load("mkm.json");
+  const all = data.rows.map((r) => {
+    const o = kset[r.a], mine = o && o[0] === r.eur ? o[1] : r.eur;
+    return { ...r, name: r.n, set: r.e, mine, itmin: r.it?.[0] ?? null, c7: chg(r.trend, r.t7), c30: chg(r.trend, r.t30) };
+  });
+  const hasIt = all.some((r) => r.it);  // export senza prezzi italiani: niente colonna Italia, confronto col trend
+  if (!hasIt) K.ref = "trend";
+  const cols = hasIt ? MKM_COLS : MKM_COLS.filter(([k]) => k !== "itmin");
+  // scarto del tuo prezzo dal riferimento scelto (+ = sei sopra)
+  const calc = (r) => {
+    const ref = K.ref === "it" ? r.itmin : r.trend;
+    return Object.assign(r, { ref, edited: r.mine !== r.eur, gap: ref ? r.mine / ref - 1 : null, diff: ref == null ? null : ref - r.mine, dabs: ref == null ? null : Math.abs(ref - r.mine) });
+  };
+  const todo = (r) => r.ref != null && Math.abs(r.gap) * 100 >= (+K.pct || 0) && r.dabs >= (+K.eur || 0) * 100;
+  const sets = [...new Set(all.map((r) => r.e))].sort().map((s) => [s, s]);
+  const body = h("tbody"), nav = h("p", { class: "pages" }), count = h("p", { class: "count" }), head = h("thead");
+  const row = (r) => {
+    const input = h("input", { type: "number", min: 0.02, step: 0.01, value: ((r.ref ?? r.mine) / 100).toFixed(2), "aria-label": T("Nuovo prezzo €") });
+    const done = () => {
+      const v = Math.round(+input.value * 100);
+      if (!(v >= 2)) return;
+      if (v === r.eur) delete kset[r.a]; else kset[r.a] = [r.eur, v];
+      localStorage.setItem(KKEY, JSON.stringify(kset));
+      r.mine = v;
+      tr.replaceWith(row(calc(r)));
+    };
+    const tr = h("tr", {},
+      h("td", {}, h("div", { class: "who" }, h("div", {},
+        h("a", { class: "name", href: r.url, target: "_blank", rel: "noopener" }, r.n),
+        h("div", { class: "set" }, [r.e, r.r, r.c, r.l, ...(r.x || []), r.q > 1 && "×" + r.q].filter(Boolean).join(" · "))))),
+      h("td", { class: "num" }, eur(r.mine), r.edited && h("small", { class: "sub2" }, T("era {p}", { p: eur(r.eur) }))),
+      hasIt && h("td", { class: "num" }, eur(r.itmin), r.it && h("small", { class: "sub2", title: T("Le offerte italiane più economiche, stessa lingua, condizione uguale o migliore, stesso foil") + (r.itt ? " · " + T("lette il {d}", { d: new Date(r.itt).toLocaleString(LOC, { dateStyle: "short", timeStyle: "short" }) }) : "") },
+        (r.it.length > 1 ? T("poi {p}", { p: r.it.slice(1).map((c) => (c / 100).toFixed(2)).join(" · ") }) + " · " : "") + T("{n} offerte", { n: r.itn >= 50 ? "50+" : num(r.itn) }))),
+      h("td", { class: "num" }, eur(r.trend), h("small", { class: "sub2" }, T("1g {a} · 7g {b} · 30g {c}", { a: eur(r.avg1), b: eur(r.avg7), c: eur(r.avg30) }))),
+      h("td", { class: "num" }, r.gap == null ? "–" : h("span", { class: todo(r) ? (r.diff > 0 ? "up" : "neg") : "muted" }, (r.gap > 0 ? "+" : "") + pct1(r.gap * 100) + "%")),
+      h("td", { class: "num" }, r.diff == null ? "–" : h("span", { class: todo(r) ? (r.diff > 0 ? "up" : "neg") : "muted",
+        title: r.diff > 0 ? T("Sei sotto il riferimento: alza") : T("Sei sopra il riferimento: abbassa") }, (r.diff > 0 ? "↑ " : "↓ ") + eur(Math.abs(r.diff)))),
+      h("td", { class: "num" }, pct(r.c7, r.c7 > 0 ? "up" : "")), h("td", { class: "num" }, pct(r.c30, r.c30 > 0 ? "up" : "")),
+      h("td", {}, h("div", { class: "acts" }, input,
+        h("button", { type: "button", class: "btn sm", title: T("Segna il prezzo come già cambiato su Cardmarket"), onclick: done }, T("Fatto")),
+        r.edited && h("button", { type: "button", class: "btn sm ghost", title: T("Torna al prezzo dell'export"), onclick: () => { input.value = (r.eur / 100).toFixed(2); done(); } }, "↺"))));
+    return tr;
+  };
+  const update = () => {
+    const q = K.q.trim().toLowerCase();
+    all.forEach(calc);
+    const items = [...all.filter((r) => (K.show === "all" || (K.show === "todo" ? todo(r) : r.ref == null)) && (!q || r.n.toLowerCase().includes(q) || (r.url || "").toLowerCase().includes(q))
+      && (!K.set || r.e === K.set) && foilOk(K, r.f))].sort(cmpBy(K.sort, K.dir));
+    const tot = (k) => all.reduce((s, r) => s + (r[k] ?? 0) * r.q, 0);
+    count.textContent = T("{n} carte mostrate · {t} da aggiornare su {a} articoli · {m} senza riferimento · stock: {v} ai tuoi prezzi, {w} al trend", {
+      n: num(items.length), t: num(all.filter(todo).length), a: num(all.length), m: num(all.filter((r) => r.ref == null).length), v: eur(tot("mine")), w: eur(tot("trend")) })
+      + (hasIt ? T(", {i} al minimo italiano", { i: eur(tot("itmin")) }) : "");
+    head.replaceChildren(sortHead(K, cols, update, new Set(["name"])));
+    pages(body, nav, items, (s) => s.map(row));
+    if (!items.length) body.replaceChildren(h("tr", {}, h("td", { colspan: cols.length, class: "muted" }, T("Nessuna carta con questi filtri."))));
+  };
+  const page = h("section", {},
+    h("h1", {}, T("Le mie carte Cardmarket")),
+    h("p", { class: "sub" }, T("Il tuo stock Cardmarket confrontato con il trend del price guide ufficiale, per edizione, versione e foil esatti. In alto le carte il cui prezzo si è allontanato di più dal riferimento scelto.")),
+    h("p", { class: "muted small" }, (hasIt ? T("Min Italia: offerta più bassa tra i venditori che spediscono dall'Italia, stessa lingua, condizione uguale o migliore e stesso foil, letta con lo snippet: si aggiorna rilanciandolo.") + " " : "")
+      + T("Export dello stock: {d}. Trend CM: aggiornato ogni giorno, unico per tutte le lingue e condizioni. Dopo aver cambiato un prezzo su Cardmarket premi «Fatto»: viene ricordato in questo browser fino al prossimo export.", {
+      d: data.exported ? new Date(data.exported).toLocaleString(LOC, { dateStyle: "medium", timeStyle: "short" }) : "–" })),
+    h("div", { class: "filters" },
+      field(T("Nome"), inp(K, "q", { type: "search", placeholder: T("Cerca carta…") }, update)),
+      hasIt && field(T("Confronta con"), sel(K, "ref", [["it", T("Minimo Italia")], ["trend", T("Trend Cardmarket")]], update)),
+      field(T("Mostra"), sel(K, "show", [["todo", T("Da aggiornare")], ["all", T("Tutte")], ["none", T("Senza riferimento")]], update)),
+      field(T("Scarto ≥ %"), inp(K, "pct", { type: "number", min: 0, step: "any" }, update)),
+      field(T("Scarto ≥ €"), inp(K, "eur", { type: "number", min: 0, step: "any" }, update)),
+      field(T("Espansione"), sel(K, "set", [["", T("Tutte")], ...sets], update)),
+      field(T("Foil"), sel(K, "foil", [["", T("Tutte")], ["1", T("Solo foil")], ["0", T("Non foil")]], update))),
+    count,
+    h("div", { class: "tablewrap" }, h("table", { class: "deals" }, head, body)),
+    nav);
+  update();
+  return page;
+}
+
 // ---------- radar verification ----------
 async function verifyPage() {
   const v = await load("verify.json");
@@ -787,13 +876,13 @@ async function route() {
   const stl = document.getElementById("stale"); stl.hidden = !stl.textContent.trim();
   const hash = location.hash.slice(1) || "deals";
   const [name, ...rest] = hash.split("/");
-  const key = ["deals", "cheap", "sealed", "how", "radar", "movers", "events", "verify", "card"].includes(name) ? name : "deals";
+  const key = ["deals", "cheap", "sealed", "how", "radar", "movers", "events", "verify", "card", "mkm"].includes(name) ? name : "deals";
   document.querySelectorAll("#nav a").forEach((a) => a.classList.toggle("on", a.dataset.r === (key === "card" ? "radar" : key)));
   charts.forEach((c) => c.destroy()); charts = []; pending = [];
   app.replaceChildren(h("p", { class: "msg" }, T("Caricamento…")));
   let view;
   try {
-    view = await ({ deals: () => dealsPage(), cheap: () => dealsPage(true), sealed: sealedPage, how: howPage, radar: radarPage, movers: moversPage, events: eventsPage, verify: verifyPage, card: () => cardPage(decodeURIComponent(rest.join("/"))) }[key])();
+    view = await ({ deals: () => dealsPage(), cheap: () => dealsPage(true), sealed: sealedPage, how: howPage, radar: radarPage, movers: moversPage, events: eventsPage, verify: verifyPage, mkm: mkmPage, card: () => cardPage(decodeURIComponent(rest.join("/"))) }[key])();
   } catch (e) {
     view = errBox(e.message || "dati");
   }
