@@ -209,3 +209,9 @@ td.rv { white-space: normal; min-width: 130px; max-width: 170px; }  /* formati, 
 .how .toc { display: flex; flex-wrap: wrap; gap: 6px 14px; margin: 12px 0 8px; font-size: .9rem; }
 .how section { scroll-margin-top: 76px; }
 .how li { margin: 4px 0; }
+
+/* le mie carte: sottoprezzo (rosso) e sovraprezzo (verde) rispetto al riferimento */
+tr.mkm-under td { background: var(--bad-bg); }
+tr.mkm-over td { background: #e6f6e9; }
+tr.mkm-under td:first-child { box-shadow: inset 4px 0 var(--bad-ink); }
+tr.mkm-over td:first-child { box-shadow: inset 4px 0 var(--good); }

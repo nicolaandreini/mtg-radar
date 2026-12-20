@@ -779,17 +779,19 @@ async function mkmPage() {
       r.mine = v;
       tr.replaceWith(row(calc(r)));
     };
-    const tr = h("tr", {},
+    // rosso = sottoprezzo (sei sotto il riferimento oltre le soglie), verde = sovraprezzo
+    const tone = todo(r) ? (r.diff > 0 ? "under" : "over") : "", cls = { under: "neg", over: "pos", "": "muted" }[tone];
+    const tr = h("tr", { class: tone && "mkm-" + tone },
       h("td", {}, h("div", { class: "who" }, h("div", {},
         h("a", { class: "name", href: r.url, target: "_blank", rel: "noopener" }, r.n),
         h("div", { class: "set" }, [r.e, r.r, r.c, r.l, ...(r.x || []), r.q > 1 && "×" + r.q].filter(Boolean).join(" · "))))),
-      h("td", { class: "num" }, eur(r.mine), r.edited && h("small", { class: "sub2" }, T("era {p}", { p: eur(r.eur) }))),
+      h("td", { class: "num" }, h("b", { class: tone && cls }, eur(r.mine)), r.edited && h("small", { class: "sub2" }, T("era {p}", { p: eur(r.eur) }))),
       hasIt && h("td", { class: "num" }, eur(r.itmin), r.it && h("small", { class: "sub2", title: T("Le offerte italiane più economiche, stessa lingua, condizione uguale o migliore, stesso foil") + (r.itt ? " · " + T("lette il {d}", { d: new Date(r.itt).toLocaleString(LOC, { dateStyle: "short", timeStyle: "short" }) }) : "") },
         (r.it.length > 1 ? T("poi {p}", { p: r.it.slice(1).map((c) => (c / 100).toFixed(2)).join(" · ") }) + " · " : "") + T("{n} offerte", { n: r.itn >= 50 ? "50+" : num(r.itn) }))),
       h("td", { class: "num" }, eur(r.trend), h("small", { class: "sub2" }, T("1g {a} · 7g {b} · 30g {c}", { a: eur(r.avg1), b: eur(r.avg7), c: eur(r.avg30) }))),
-      h("td", { class: "num" }, r.gap == null ? "–" : h("span", { class: todo(r) ? (r.diff > 0 ? "up" : "neg") : "muted" }, (r.gap > 0 ? "+" : "") + pct1(r.gap * 100) + "%")),
-      h("td", { class: "num" }, r.diff == null ? "–" : h("span", { class: todo(r) ? (r.diff > 0 ? "up" : "neg") : "muted",
-        title: r.diff > 0 ? T("Sei sotto il riferimento: alza") : T("Sei sopra il riferimento: abbassa") }, (r.diff > 0 ? "↑ " : "↓ ") + eur(Math.abs(r.diff)))),
+      h("td", { class: "num" }, r.gap == null ? "–" : h("span", { class: cls }, (r.gap > 0 ? "+" : "") + pct1(r.gap * 100) + "%")),
+      h("td", { class: "num" }, r.diff == null ? "–" : h("span", { class: cls,
+        title: r.diff > 0 ? T("Sottoprezzo: sei sotto il riferimento, alza") : T("Sovraprezzo: sei sopra il riferimento, abbassa") }, (r.diff > 0 ? "↑ " : "↓ ") + eur(Math.abs(r.diff)))),
       h("td", { class: "num" }, pct(r.c7, r.c7 > 0 ? "up" : "")), h("td", { class: "num" }, pct(r.c30, r.c30 > 0 ? "up" : "")),
       h("td", {}, h("div", { class: "acts" }, input,
         h("button", { type: "button", class: "btn sm", title: T("Segna il prezzo come già cambiato su Cardmarket"), onclick: done }, T("Fatto")),
@@ -813,6 +815,7 @@ async function mkmPage() {
     h("h1", {}, T("Le mie carte Cardmarket")),
     h("p", { class: "sub" }, T("Il tuo stock Cardmarket confrontato con il trend del price guide ufficiale, per edizione, versione e foil esatti. In alto le carte il cui prezzo si è allontanato di più dal riferimento scelto.")),
     h("p", { class: "muted small" }, (hasIt ? T("Min Italia: offerta più bassa tra i venditori che spediscono dall'Italia, stessa lingua, condizione uguale o migliore e stesso foil, letta con lo snippet: si aggiorna rilanciandolo.") + " " : "")
+      + T("In rosso le carte sottoprezzo (il tuo prezzo è sotto il riferimento), in verde quelle sovraprezzo, oltre le soglie di scarto scelte.") + " "
       + T("Export dello stock: {d}. Trend CM: aggiornato ogni giorno, unico per tutte le lingue e condizioni. Dopo aver cambiato un prezzo su Cardmarket premi «Fatto»: viene ricordato in questo browser fino al prossimo export.", {
       d: data.exported ? new Date(data.exported).toLocaleString(LOC, { dateStyle: "medium", timeStyle: "short" }) : "–" })),
     h("div", { class: "filters" },
