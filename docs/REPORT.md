@@ -40,12 +40,12 @@ Un push su `main` non raccoglie dati: ripubblica solo il sito con i dati esisten
 
 ## Regole implementate (valori attuali)
 - **Variante** = carta × foil. **Prezzo di riferimento** = minimo Zero NM/Mint, inglese, non graded/signed/altered.
-- **Offerta Zero** (modifiche del 30/11, pomeriggio): per ogni filtro di lingua si confronta la Zero più economica con la seconda Zero più economica tra le offerte di quelle lingue, in qualsiasi condizione.
+- **Offerta Zero** (modifiche del 30/11, pomeriggio): per ogni filtro di lingua si confronta la Zero più economica con la seconda Zero più economica tra le offerte di quelle lingue, in qualsiasi condizione. Se più annunci hanno lo stesso prezzo minimo, la seconda è la prima a prezzo più alto (dal 23/12): due copie uguali e basse sono entrambe affari.
   - Filtri di lingua: tutte, inglese + italiano (predefinito), e una per ogni lingua presente.
   - Filtri di condizione (`COND_PROFILES` in `logic.py`): NM + SP + MP (predefinito), NM + SP, solo NM/Mint, tutte. Il confronto avviene solo tra offerte nelle condizioni scelte.
-  - Serve un minimo di **10 copie Zero** nel gruppo di offerte confrontato (`MIN_COPIES` in `logic.py`).
+  - Serve un minimo di **10 copie Zero** nel gruppo di offerte confrontato (`MIN_COPIES` in `logic.py`). Dal 23/12 con meno copie l'offerta vale lo stesso se il prezzo è ≤ media CM 7 gg.
   - Si scarta il confronto se la seconda offerta costa più di 3 volte la media Cardmarket a 7 giorni (`OUTLIER`): esclude i prezzi messi a caso tipo 9.999.999 €. Le carte senza prezzo Cardmarket non generano offerte.
-  - È un'offerta se risparmi ≥ 2 € e lo sconto è ≥ 37% a 2 €, che scende in modo logaritmico fino al 15% a 50 €.
+  - È un'offerta se risparmi ≥ 2 € e lo sconto è ≥ 37% a 2 €, che scende in modo logaritmico fino al 15% a 50 € (dal 23/12 la soglia si legge sul prezzo della successiva, non della più economica).
   - Le offerte sotto 0,50 € sono escluse, ma le copie sotto 0,50 € restano nel confronto: se esiste una copia più economica, la carta non è un affare.
   - Badge "⚠ condizione peggiore" se la più economica è MP o peggio ed è in condizione peggiore della seconda.
   - Badge "sotto Cardmarket" se prezzo < 80% della media CM a 7 giorni.
@@ -56,7 +56,7 @@ Un push su `main` non raccoglie dati: ripubblica solo il sito con i dati esisten
   - Ordinamento predefinito "Migliori": prima le offerte con prezzo ≤ media CM 7 gg + 5% (`CM_TOL` in `app.js` e in `notify.py`), poi sconto più alto. Il filtro "Rispetto a Cardmarket" (predefinito "sotto o in linea") resta.
   - Filtri nuovi: paese venditore, solo 1-Day Ready, nascondi ⚠ condizione peggiore.
   - Il bot usa la stessa regola per la sua top 10.
-- **Sigillati** (`sealed.json`, pagina `#sealed`): stesse regole delle offerte sulle categorie CardTrader `SEALED_CATS` (`collect.py`: booster box, buste, set completi, starter, box a tema, boxed set, precostruiti, bundle, prerelease, tin), senza condizione, minimo 3 copie Zero (`MIN_COPIES_SEALED`). Non entrano nel radar, nello storico né negli avvisi del bot.
+- **Sigillati** (`sealed.json`, pagina `#sealed`): stesse regole delle offerte sulle categorie CardTrader `SEALED_CATS` (`collect.py`: booster box, buste, set completi, starter, box a tema, boxed set, precostruiti, bundle, prerelease, tin), senza condizione, minimo 3 copie Zero (`MIN_COPIES_SEALED`), o meno se il prezzo è ≤ media CM. Non entrano nel radar, nello storico né negli avvisi del bot.
 - **Lingua EN/IT**: pulsante in alto a destra, salvato nel browser; `?lang=en` o `?lang=it` nell'indirizzo la imposta. "Copia testo" resta sempre in italiano.
 - **Sotto 2 €** (`#cheap`, dati `cheap.json`): stessa tabella delle Offerte Zero, per copie da 0,10 a 1,99 €, almeno il 37% sotto la successiva offerta Zero e almeno 0,30 € risparmiati (`logic.CHEAP`).
 - **Strisce scorrevoli**: "Hot right now" e "New deals" in Offerte Zero, "Hot sotto 2 €" e "New deals sotto 2 €" in Sotto 2 € (file `hot.json`, `new.json`, `hot_cheap.json`, `new_cheap.json`). Stesse regole di Hot (`logic.hot_pick`; sotto 2 € senza il minimo di 2 €). New deals ordina per prima comparsa dell'annuncio come offerta (`state/first_seen.json`), poi per sconto; gli annunci già presenti al primo giro non contano come nuovi.
@@ -85,24 +85,26 @@ Un push su `main` non raccoglie dati: ripubblica solo il sito con i dati esisten
   - Avvisi:
     - nuove top 10 offerte (Inglese + italiano, NM + SP + MP);
     - carte seguite: rischio ≥ soglia, stock −20% o prezzo +15% in un giorno, offerte;
-    - una volta al giorno, le tue carte in vendita su CardTrader: prezzo Zero +20% in 7 giorni, oppure il tuo prezzo sotto il minimo Zero.
+    - una volta al giorno, le tue carte in vendita su CardTrader: prezzo Zero +20% in 7 giorni, oppure il tuo prezzo sotto il minimo Zero;
+    - una volta al giorno, le tue carte in vendita su Cardmarket con trend ≥ 1,15 × il tuo prezzo e almeno 0,50 € sopra (`MKM_UP`, `MKM_MIN`), al massimo 10, prima gli scarti più grandi. Usa `mkm/stock.json`: i prezzi cambiati dopo l'esportazione non si vedono.
   - Ogni avviso non si ripete per 7 giorni.
   - L'inventario non viene mai salvato. La lista delle carte seguite sta in `telegram.json` sul branch `data`, che è **pubblico**.
 - **Copia testo** (offerte): copia negli appunti link CardTrader con share_code, prezzo e copie della più economica, prossima offerta, media CM 7 gg (etichetta "Trend Cardmarket"), lingua, foil, condizione. Formato in `tgText` (`site/app.js`).
-- **Preferite** (stella ☆) su offerte, radar e movers: filtro "Solo preferite". Restano salvate nel browser.
+- **Preferite** (stella ☆) su offerte e radar: filtro "Solo preferite". Restano salvate nel browser.
 - **Margine su Cardmarket**: media CM 7 gg × (1 − commissione CM) − prezzo Zero × (1 + costi CT Zero). Commissioni modificabili nella pagina offerte (predefinite 5% e 0%). Si può ordinare per margine.
-- **Movers**: le 25 carte con prezzo in salita e stock in calo, a 24 ore e a 7 giorni, più "Cardmarket in salita" (media di ieri `avg1` contro media a 7 giorni del price guide; colonna "CM ieri" come conferma).
+- **Variazioni di prezzo e storico**:
   - Variazione di prezzo di un gruppo = `logic.consensus` delle variazioni delle singole versioni (mediana, tra i due valori centrali quello più vicino a 0): una versione che si muove da sola non sposta il gruppo. Una versione con prezzo Zero oltre 3× Cardmarket (`logic.OUTLIER`) non conta: è rimasta una sola inserzione cara, non è un movimento di mercato.
-  - Il feed per espansione di CardTrader si aggiorna poche volte al giorno: se un giro vede gli stessi prezzi e stock del giro prima (impronta in `state/feed.sig`), lo storico non si aggiorna. Così "24 ore" confronta sempre le ultime due letture diverse e non una copia di ieri (prima del fix la lista 24 ore restava vuota per ore).
+  - Il feed per espansione di CardTrader si aggiorna poche volte al giorno: se un giro vede gli stessi prezzi e stock del giro prima (impronta in `state/feed.sig`), lo storico non si aggiorna. Così "24 ore" confronta sempre le ultime due letture diverse e non una copia di ieri.
 - **EDHREC e formati**: posizione EDHREC (da Scryfall) come colonna e come segnale "domanda" nel rischio.
   - Pesi attuali: copertura 25, calo 25, accelerazione 20, gap 10, eventi 10, domanda 10.
   - Filtro per formato nel radar.
-- **Migliori della settimana** (`week.json`, stato in `deal_log.json`): offerte Zero degli ultimi 7 giorni con stato (attiva, riprezzata, non più un affare, venduta o ritirata) e durata; il prezzo attuale viene dal ricontrollo live della carta se c'è, altrimenti dal listino dell'espansione.
-- **Stato nelle offerte** (`live` in `deals.json`/`cheap.json`): "Attiva ✓" se l'annuncio è stato ricontrollato live durante l'ultimo giro.
+- **Offerte a scadenza** (`collect.DEAL_DAYS = 7`): un annuncio che è un'offerta da più di 7 giorni sparisce da Offerte Zero, Sotto 2 €, Sigillati, strisce e Telegram. La data di prima comparsa sta in `first_seen.json` finché l'annuncio esiste su CardTrader, così non rientra come nuovo. Formato `[data, prezzo]`: un ribasso di almeno il 10% (`logic.PRICE_CUT`) lo rende un'offerta nuova. Le carte con sole offerte scadute non vengono ricontrollate live.
+- **Falsi spike** (`logic.market_risk`): il rischio di un gruppo è il più basso che si ottiene togliendo una versione alla volta; se il gruppo ha una sola versione si confronta con le altre della stessa carta (stessa finitura). Una versione che si esaurisce da sola non è uno spike. Il badge "CM +x%" accanto al rischio dice che anche Cardmarket sta salendo.
 - **Punteggio combinato** (sito): ordina per posizione media in due classifiche a scelta (es. sconto + rivendibilità).
 - **Le mie carte** (`mkm.json`, storico trend in `mkm_trend.json`): stock Cardmarket di Nicola da `mkm/stock.json` (snippet `mkm/snippet_prezzi_italia.js`) confrontato col trend del price guide.
 - **Verifica del radar** (`verify.json`, stato in `risk_log.json.gz`):
   - ogni giorno annota 300 carte ad alto rischio e 300 a basso rischio;
+  - "alto rischio" = ≥ 50 (`HIGH_RISK`, in `logic.py` e `app.js`; era 67);
   - dopo 7 e 14 giorni confronta i prezzi, così si possono tarare i pesi.
 - **Radar più leggero**: `radar.json` è in formato colonne + righe.
 
@@ -153,8 +155,8 @@ Scelta fatta il 01/12: Cloudflare Worker (token cifrato, codice nel repo). Le al
 - **Rivendibilità** (colonna, filtro "Rivendibilità ≥" e ordinamento in Offerte Zero e Sotto 2 €; `#how/resale`): `logic.resale_score` dà 0-100.
   - Dati di gioco da MTGGoldfish (`collector/goldfish.py`): pagine staples (all, creature, magie, terre: prime 50 ciascuna) di Standard, Pioneer, Modern, Legacy, Vintage, Pauper. Lette una volta al giorno (24 pagine, 1 s di pausa) e tenute in `state/staples.json`. Se Goldfish non risponde o una pagina non ha righe si tengono i dati del giorno prima.
   - Pesi in `logic.FORMAT_WEIGHTS` (modern 1, standard 1, pioneer 0,8, legacy 0,8, pauper 0,6, vintage 0,4); 25% dei mazzi = massimo (`FULL_SHARE`). EDHREC: prime 200 = 1, 2.000 = 0,5, 20.000 = 0. Gioco = il più alto tra competitivo e Commander, 75%; vendite stimate del gruppo del radar a 7 giorni, 25% (20 = massimo, `FULL_SALES`). Senza gruppo (sotto 0,30 €) conta solo il gioco.
-  - Ogni offerta in `deals.json` / `cheap.json` ha `rv`, `meta` (`[formato, quota, copie]`), `edh`, `sales7`, `first` (prima comparsa, colonna "Aggiunta" e filtro "Aggiunte nelle ultime"; `null` = già presente all'inizio del tracciamento). I due file sono in formato `{cols, rows}` come `radar.json` (circa metà del peso); `load()` nel sito li riporta a oggetti.
+  - Ogni offerta in `deals.json` / `cheap.json` ha `rv`, `meta` (`[formato, quota, copie]`), `edh`, `sales7`, `first` (prima comparsa, colonna "Aggiunta" e filtro "Aggiunte nelle ultime"). I due file sono in formato `{cols, rows}` come `radar.json` (circa metà del peso); `load()` nel sito li riporta a oggetti.
   - Il sito rilegge `meta.json` ogni 5 minuti: se ci sono dati nuovi svuota la cache in memoria e mostra "Dati nuovi: aggiorna la pagina" (prima una scheda aperta mostrava per ore offerte già vendute).
-- **Stock minimo nel radar** (`logic.MIN_STOCK = 20`): il rischio si calcola solo per i gruppi con almeno 20 copie nello stock massimo degli ultimi 7 giorni (colonna `stock_max7` del radar). Vale anche per Verifica e avvisi Telegram. Radar e Movers hanno il filtro "Stock minimo (7 gg)", che parte da 20.
+- **Stock minimo nel radar** (`logic.MIN_STOCK = 20`): il rischio si calcola solo per i gruppi con almeno 20 copie nello stock massimo degli ultimi 7 giorni (colonna `stock_max7` del radar). Vale anche per Verifica e avvisi Telegram. Il radar ha il filtro "Stock minimo (7 gg)", che parte da 20.
 - **Storico offerte tolto** (pagina, `week.json`, `deal_log.json`).
 

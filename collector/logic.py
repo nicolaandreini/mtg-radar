@@ -69,7 +69,7 @@ def deal_threshold(price_eur):
     return 0.37 - 0.22 * math.log(price_eur / 2) / math.log(25)
 
 
-MIN_COPIES = 10   # Zero copies in the compared pool: thin pools make random prices look like deals
+MIN_COPIES = 10   # Zero copies in the compared pool: thin pools make random prices look like deals, unless Cardmarket confirms the price
 MIN_COPIES_SEALED = 3  # sealed products have far fewer copies listed
 OUTLIER = 3       # next price above OUTLIER x Cardmarket avg7 = placeholder price, not a real comparison
 CHEAP = {"floor": 10, "ceil": 200, "min_saving": 30}  # "Sotto 2 euro" page: 0,10-1,99 euro, at least 0,30 euro saved
@@ -81,16 +81,16 @@ def find_deal(listings, langs=None, cm=None, min_copies=MIN_COPIES, conds=None, 
             and (langs is None or _ph(p).get("mtg_language") in langs)
             and (conds is None or _ph(p).get("condition") in conds)]
     copies = sum(p["quantity"] for p in pool)
-    if len(pool) < 2 or copies < min_copies:
+    c = min(pool, key=lambda p: (_cents(p), _rank(p)), default=None)
+    n = min((p for p in pool if _cents(p) > _cents(c)), key=_cents, default=None)  # two copies at the same low price: both are deals
+    if n is None or (copies < min_copies and not (cm and _cents(c) <= cm)):
         return None
-    c = min(pool, key=_cents)
-    n = min((p for p in pool if p["id"] != c["id"]), key=_cents)
     if cm and _cents(n) > OUTLIER * cm:
         return None
     saving = _cents(n) - _cents(c)
     discount = 1 - _cents(c) / _cents(n)
     # cheapest under the floor (0,50) = no deal, but cheaper copies still count: they make the next one no bargain
-    if _cents(c) < floor or (ceil and _cents(c) >= ceil) or saving < min_saving or discount < deal_threshold(_cents(c) / 100):
+    if _cents(c) < floor or (ceil and _cents(c) >= ceil) or saving < min_saving or discount < deal_threshold(_cents(n) / 100):
         return None
     return {"product_id": c["id"], "price": _cents(c), "qty": c["quantity"], "next_price": _cents(n),
             "saving": saving, "discount": discount, "lang": _ph(c).get("mtg_language"), "copies": copies,
@@ -114,6 +114,15 @@ def change7(vals, n=7):
     """Relative change from the oldest to the newest of the last n non-None values (n=2: last day); None if not computable."""
     v = [x for x in vals if x is not None][-n:]
     return round((v[-1] - v[0]) / v[0], 4) if len(v) >= 2 and v[0] else None
+
+
+PRICE_CUT = 0.9
+
+
+def first_seen(prev, price, iso):
+    """[first seen, price then] of a deal listing. prev: the saved pair, None if new. A cut of 10% or more makes it a new deal."""
+    first, was = prev or (iso, price)
+    return [iso, price] if was and price <= PRICE_CUT * was else [first, was or price]
 
 
 def consensus(changes):
@@ -168,9 +177,9 @@ def _clamp(x):
     return max(0.0, min(1.0, x))
 
 
-def risk_score(series, events, today, edh=None):
+def risk_score(series, events, today, edh=None, min_stock=MIN_STOCK):
     last7, last30 = series[-7:], series[-30:]
-    if len(series) < 3 or max(r[3] for r in last7) < MIN_STOCK:
+    if len(series) < 3 or max(r[3] for r in last7) < min_stock:
         return None
     mean7 = sum(r[4] for r in last7) / len(last7)
     mean30 = sum(r[4] for r in last30) / len(last30)
@@ -186,6 +195,19 @@ def risk_score(series, events, today, edh=None):
     s_demand = _clamp(1 - edh / 10000) if edh else 0  # EDHREC rank: 1 = most played in Commander
     s = {"cover": s_cover, "drop": s_drop, "accel": s_accel, "gap": s_gap, "event": s_event, "demand": s_demand}
     return round(max(0, min(100, sum(WEIGHTS[k] * s[k] for k in WEIGHTS))))
+
+
+def market_risk(group, others, events, today, edh=None):
+    """Risk of a group that holds without any one of its versions: a single printing selling out is not a spike.
+    group / others: histories of the group's versions and of the card's other versions (same finish). A group with one
+    version is checked against the others; a card with a single version on sale keeps its own score."""
+    risk = risk_score(group_series(group), events, today, edh)
+    if risk is None:
+        return None
+    on_sale = lambda hs: [h for h in hs if len(h) >= 3 and any(x[3] for x in h[-7:])]
+    mine = on_sale(group)
+    rests = [mine[:i] + mine[i + 1:] for i in range(len(mine))] if len(mine) > 1 else [on_sale(others)]
+    return min([risk] + [risk_score(group_series(r), events, today, edh, min_stock=0) for r in rests if r])
 
 
 # resale potential: a 30% share in Vintage (few players) is worth less than in Modern
@@ -261,10 +283,13 @@ def _median(xs):
     return None if not xs else (xs[len(xs) // 2] if len(xs) % 2 else (xs[len(xs) // 2 - 1] + xs[len(xs) // 2]) / 2)
 
 
+HIGH_RISK = 50  # same value as in site/app.js
+
+
 def verify_stats(logged, now):
-    """logged {gid: [risk, price_then]}, now {gid: price_now}: does high risk (>=67) rise more than low risk (<34)?"""
+    """logged {gid: [risk, price_then]}, now {gid: price_now}: does high risk (>=HIGH_RISK) rise more than low risk (<34)?"""
     out = {}
-    for k, ok in (("high", lambda r: r >= 67), ("low", lambda r: r < 34)):
+    for k, ok in (("high", lambda r: r >= HIGH_RISK), ("low", lambda r: r < 34)):
         ch = [now[g] / p - 1 for g, (r, p) in logged.items() if ok(r) and p and now.get(g)]
         out[k] = {"n": len(ch), "median": None if not ch else round(_median(ch), 4),
                   "hit": None if not ch else round(sum(c >= 0.2 for c in ch) / len(ch), 4)}

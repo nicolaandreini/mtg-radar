@@ -244,7 +244,6 @@ function dealRow(d) {
     h("td", { class: "num" }, marginEl(d)),
     h("td", { class: "num rv" }, rvCell(d)),
     h("td", { class: "num" }, firstCell(d)),
-    h("td", {}, liveCell(d)),
     h("td", {}, actCell(d)));
 }
 
@@ -279,11 +278,7 @@ const strips = (cheap) => cheap
      hotStrip("new.json", T("New deals"), T("Le offerte comparse per ultime, le più recenti prima, con le stesse regole di Hot right now."), T("Nessuna offerta nuova per ora."))];
 
 const DEAL_COLS = [["name", T("Carta")], ["set_name", T("Espansione")], ["price", T("Min"), 1], ["next_price", T("Prossima"), 1],
-  ["cm", () => [T("CM 7 gg · da"), cmHelp()], 1], [null, T("Cond / Lingua")], ["margin", T("Margine"), 1], ["rv", () => [T("Rivendibilità"), rvHelp()], 1], ["first", T("Aggiunta"), 1], ["live", T("Stato")], [null, ""]];
-// stato di un'offerta attuale: ricontrollata live su CardTrader durante l'ultimo aggiornamento (il listino per espansione è in ritardo)
-const liveCell = (d) => d.live == null ? "–" : d.live
-  ? h("span", { class: "badge cm", title: T("Annuncio ricontrollato live su CardTrader durante l'ultimo aggiornamento: era ancora in vendita a questo prezzo") }, T("Attiva ✓"))
-  : h("span", { class: "badge", title: T("Non è stato possibile ricontrollarla live: potrebbe essere già venduta") }, T("Non verificata"));
+  ["cm", () => [T("CM 7 gg · da"), cmHelp()], 1], [null, T("Cond / Lingua")], ["margin", T("Margine"), 1], ["rv", () => [T("Rivendibilità"), rvHelp()], 1], ["first", T("Aggiunta"), 1], [null, ""]];
 const yesNo = [["", T("Tutte")], ["1", T("Sì")]];
 
 // cheap = pagina "Sotto 2 €": stessa tabella, dati cheap.json, filtri e strisce proprie
@@ -319,7 +314,7 @@ async function dealsPage(cheap = false) {
     field(T("Rispetto a Cardmarket"), sel(S, "vscm", [["le", T("Sotto o in linea (≤ +5%)")], ["", T("Tutte")]], update)),
     field(T("Sconto ≥ %"), inp(S, "disc", { type: "number", min: 0, max: 100, placeholder: "0" }, update)),
     field(T("Rivendibilità ≥"), inp(S, "rv", { type: "number", min: 0, max: 100, placeholder: "0" }, update)),
-    field(T("Aggiunte nelle ultime"), sel(S, "age", [["", T("Tutte")], ["6", T("6 ore")], ["24", T("24 ore")], ["72", T("3 giorni")], ["168", T("7 giorni")]], update)),
+    field(T("Aggiunte nelle ultime"), sel(S, "age", [["", T("Tutte")], ["6", T("6 ore")], ["24", T("24 ore")], ["72", T("3 giorni")]], update)),
     field(T("Paese venditore"), sel(S, "country", [["", T("Tutti")], ...countries], update)),
     field(T("Solo 1-Day Ready"), sel(S, "oneday", yesNo, update)),
     field(T("Nascondi ⚠ condizione peggiore"), sel(S, "nowarn", [["", T("No")], ["1", T("Sì")]], update)),
@@ -333,8 +328,8 @@ async function dealsPage(cheap = false) {
   const page = h("section", {},
     h("h1", {}, cheap ? T("Offerte sotto 2 €") : T("Offerte CardTrader Zero")),
     h("p", { class: "sub" }, cheap
-      ? T("Carte da 0,10 a 1,99 € su CardTrader Zero, almeno il 37% sotto la successiva offerta Zero e con almeno 0,30 € di risparmio, con almeno 10 copie Zero disponibili. Aggiornate ogni ora.")
-      : T("Offerte Zero molto più economiche della successiva offerta Zero nelle lingue e condizioni scelte, con almeno 10 copie Zero disponibili. Aggiornate ogni ora.")),
+      ? T("Carte da 0,10 a 1,99 € su CardTrader Zero, almeno il 37% sotto la successiva offerta Zero e con almeno 0,30 € di risparmio, con almeno 10 copie Zero disponibili (o meno, se il prezzo non supera Cardmarket). Aggiornate ogni ora.")
+      : T("Offerte Zero molto più economiche della successiva offerta Zero nelle lingue e condizioni scelte, con almeno 10 copie Zero disponibili (o meno, se il prezzo non supera Cardmarket). Aggiornate ogni ora.")),
     ...hot,
     filterBar(S, update, sets, extra), count,
     h("div", { class: "tablewrap" }, h("table", { class: "deals" }, head, body)),
@@ -368,7 +363,7 @@ async function sealedPage() {
   let all;
   try { all = await load("sealed.json"); } catch { all = []; }
   const intro = [h("h1", {}, T("Prodotti sigillati")),
-    h("p", { class: "sub" }, T("Buste, box, bundle, mazzi e prerelease su CardTrader Zero molto più economici della successiva offerta Zero, con almeno 3 copie Zero disponibili."))];
+    h("p", { class: "sub" }, T("Buste, box, bundle, mazzi e prerelease su CardTrader Zero molto più economici della successiva offerta Zero, con almeno 3 copie Zero disponibili (o 2, se il prezzo non supera Cardmarket)."))];
   if (!all.length) return h("section", {}, ...intro, h("p", { class: "msg" }, T("Nessuna offerta sui sigillati al momento.")));
   const sets = [...new Map(all.map((d) => [d.set, d.set_name])).entries()].sort((a, b) => a[1].localeCompare(b[1]));
   const cats = [...new Set(all.map((d) => d.cat))].filter((c) => CATS[c]).map((c) => [String(c), CATS[c]]).sort((a, b) => a[1].localeCompare(b[1]));
@@ -439,10 +434,13 @@ const gidHref = (g) => "#card/" + encodeURIComponent(g.gid);
 // stale_price: every version of the group is sold out, the price is the last one seen
 const priceOf = (g) => (g.stale_price ? [eur(g.price), h("small", { class: "stale" }, T("esaurito / prezzo ultimo noto"))] : eur(g.price));
 
+const HIGH_RISK = 50;  // stesso valore di HIGH_RISK in collector/logic.py
+// conferma fuori da CardTrader: la media Cardmarket di ieri è almeno il 10% sopra quella a 7 giorni
+const cmUp = (g) => g.risk >= 34 && g.cm_chg1 >= 0.1 && h("span", { class: "badge cm", title: T("Il prezzo sale anche su Cardmarket: media di ieri rispetto alla media a 7 giorni") }, `CM +${Math.round(g.cm_chg1 * 100)}%`);
 function radarRow(g) {
   const r = g.risk;
   return h("tr", {},
-    h("td", {}, r == null ? h("span", { class: "risk na", title: thin(g) ? T("Meno di 20 copie negli ultimi 7 giorni: una vendita sembrerebbe uno spike") : null }, naText(g)) : h("span", { class: "risk" + (r >= 67 ? " hi" : r >= 34 ? " mid" : "") }, Math.round(r))),
+    h("td", {}, r == null ? h("span", { class: "risk na", title: thin(g) ? T("Meno di 20 copie negli ultimi 7 giorni: una vendita sembrerebbe uno spike") : null }, naText(g)) : h("span", { class: "risk" + (r >= HIGH_RISK ? " hi" : r >= 34 ? " mid" : "") }, Math.round(r)), " ", cmUp(g)),
     h("td", {}, h("div", { class: "who" }, star(g.name), img(g.sf, g.name),
       h("div", {}, h("a", { class: "name", href: gidHref(g) }, g.name),
         h("div", { class: "set" }, setsOf(g), g.foil && " · ", g.foil && h("span", { class: "badge foil" }, T("Foil")))))),
@@ -546,7 +544,7 @@ async function cardPage(gid) {
           stat(T("Prezzo Zero"), priceOf(g)), stat(T("Prezzo 7 gg"), pct(g.price_chg7, g.price_chg7 > 0 ? "up" : "")), stat(T("CM media 7 gg"), eur(g.cm)),
           stat(T("Stock"), num(g.stock)), stat(T("Stock 7 gg"), pct(g.stock_chg7, g.stock_chg7 < 0 ? "up" : "")), stat(T("Vend. 7 gg (stima)"), num(g.sales7, 1)),
           stat(T("Copertura"), g.cover == null ? "–" : T("{n} gg", { n: num(g.cover, 1) })), stat(T("EDHREC #"), g.edh == null ? "–" : num(g.edh)),
-          stat(T("Rischio"), r == null ? naText(g) : Math.round(r))),
+          stat(T("Rischio"), r == null ? naText(g) : [Math.round(r), " ", cmUp(g)])),
         h("a", { class: "btn", href: ctUrl(g.bp), target: "_blank", rel: "noopener" }, T("Vedi su CardTrader →")))));
 
   page.append(h("h2", {}, T("Storico")));
@@ -624,119 +622,6 @@ async function eventsPage() {
       h("span", { class: "date" }, fdate(s.released_at)), h("span", { class: "badge" }, s.set_type),
       h("span", { class: "what" }, s.name, " ", h("span", { class: "muted" }, `(${s.code.toUpperCase()})`)))))
       : h("p", { class: "muted" }, T("Nessun set in uscita noto.")));
-  update();
-  return page;
-}
-
-// ---------- movers ----------
-const M = { min: "1", foil: "", smin: "20" };
-async function moversPage() {
-  const all = await loadRadar();
-  const host = h("div", { class: "movers" });
-  const LISTS = [
-    ["price_chg1", T("Prezzo in salita · 24 ore"), -1, "up"], ["price_chg7", T("Prezzo in salita · 7 giorni"), -1, "up"],
-    ["stock_chg1", T("Stock in calo · 24 ore"), 1, "up"], ["stock_chg7", T("Stock in calo · 7 giorni"), 1, "up"],
-    ["cm_chg1", T("Cardmarket in salita · ieri vs media 7 gg"), -1, "up"]];
-  const update = () => {
-    // senza prezzo Cardmarket non si distingue un annuncio segnaposto (es. 1.000 €) da un prezzo vero: fuori dai movers
-    const base = all.filter((g) => !g.stale_price && g.cm != null && foilOk(M, g.foil) && (M.min === "" || g.price >= M.min * 100) && stockOk(M, g));
-    host.replaceChildren(...LISTS.map(([k, title, dir, cls]) => {
-      const top = base.filter((g) => g[k] != null && g[k] * -dir > 0).sort((a, b) => (a[k] - b[k]) * dir).slice(0, 25);
-      const st1 = k !== "stock_chg1";  // variazione dello stock rispetto al giorno prima (nella lista "stock 24 ore" è già la colonna principale)
-      const cm1 = k !== "cm_chg1";  // conferma da Cardmarket: media di ieri vs media a 7 giorni
-      return h("div", { class: "box" }, h("h2", {}, title),
-        top.length ? h("table", {}, h("thead", {}, h("tr", {}, h("th", {}, T("Carta")), h("th", { class: "num" }, T("Prezzo")),
-          h("th", { class: "num" }, T({ price_chg1: "Prezzo 24 h", price_chg7: "Prezzo 7 gg", stock_chg1: "Stock 24 h", stock_chg7: "Stock 7 gg", cm_chg1: "CM ieri" }[k])),
-          st1 ? h("th", { class: "num" }, T("Stock 24 h")) : null,
-          cm1 ? h("th", { class: "num", title: T("Media Cardmarket di ieri rispetto alla media a 7 giorni: conferma il movimento fuori da CardTrader") }, T("CM ieri")) : null)),
-          h("tbody", {}, top.map((g) => h("tr", {},
-          h("td", {}, h("div", { class: "who" }, star(g.name), img(g.sf, g.name), h("div", {},
-            h("a", { class: "name", href: gidHref(g) }, g.name), h("div", { class: "set" }, setsOf(g), g.foil ? " · " + T("Foil") : "")))),
-          h("td", { class: "num" }, eur(g.price)), h("td", { class: "num" }, pct(g[k], cls)),
-          st1 ? h("td", { class: "num" }, pct(g.stock_chg1, g.stock_chg1 < 0 ? "up" : "")) : null,
-          cm1 ? h("td", { class: "num" }, pct(g.cm_chg1, g.cm_chg1 > 0 ? "up" : "")) : null))))
-          : h("p", { class: "muted" }, T("Nessuna carta in questa lista con i filtri scelti.")));
-    }));
-  };
-  const page = h("section", {},
-    h("h1", {}, T("Movers")),
-    h("p", { class: "sub" }, T("Le carte che si muovono di più: prezzo Zero in salita e stock in calo, nelle ultime 24 ore e negli ultimi 7 giorni.")),
-    h("p", { class: "muted small" }, T("Per le carte con più versioni conta la variazione condivisa dalla maggior parte delle versioni: una versione che si muove da sola non fa salire la carta. 24 ore = le ultime due letture diverse del listino CardTrader, che si aggiorna poche volte al giorno.")),
-    h("div", { class: "filters" },
-      field(T("Prezzo minimo €"), inp(M, "min", { type: "number", min: 0, step: "any" }, update)), sminField(M, update),
-      field(T("Foil"), sel(M, "foil", [["", T("Tutte")], ["1", T("Solo foil")], ["0", T("Non foil")]], update))),
-    host);
-  update();
-  return page;
-}
-
-// ---------- migliori della settimana: offerte Zero degli ultimi 7 giorni e il loro stato ----------
-const W = { q: "", set: "", foil: "", min: "", max: "", lang: "en+it", cond: "nm-sp-mp", status: "", sort: "first", dir: -1, c1: "discount", c2: "rv" };
-// ordine della colonna Stato (crescente): prima le attive
-const STATUS = { active: [T("Attiva"), "cm"], repriced: [T("Riprezzata"), "warn"], ended: [T("Non più un affare"), ""], sold: [T("Venduta o ritirata"), ""] };
-const ST_ORD = Object.keys(STATUS);
-function fmtDur(ms) {
-  const m = Math.max(0, Math.round(ms / 60000));
-  return m < 60 ? T("{n} min", { n: m }) : m < 1440 ? T("{h} h {m} min", { h: Math.floor(m / 60), m: m % 60 }) : T("{d} g {h} h", { d: Math.floor(m / 1440), h: Math.floor((m % 1440) / 60) });
-}
-const WEEK_COLS = [["name", T("Carta")], ["set_name", T("Espansione")], ["price", T("Min"), 1], ["next_price", T("Prossima"), 1], ["cm", T("CM 7 gg"), 1],
-  [null, T("Cond / Lingua")], [null, T("Spedizione")], ["rv", T("Rivendibilità"), 1], ["st", T("Stato")], ["first", T("Vista il"), 1], ["dur", T("Durata"), 1], [null, ""]];
-async function weekPage() {
-  const all = (await load("week.json")).map((d) => ({ ...d, st: ST_ORD.indexOf(d.status), dur: Date.parse(d.end || d.last) - Date.parse(d.first) }));
-  const body = h("tbody"), nav = h("p", { class: "pages" }), count = h("p", { class: "count" }), head = h("thead");
-  const c = (x) => COND[x] || x;
-  const sortSel = sel(W, "sort", [["first", T("Viste di recente")], ["st", T("Stato (prima le attive)")], ["combo", T("Punteggio combinato")], ["discount", T("Sconto")],
-    ["saving", T("Risparmio €")], ["rv", T("Rivendibilità")], ["price", T("Prezzo")], ["dur", T("Durata")]],
-    () => { W.dir = ASC.has(W.sort) || W.sort === "st" ? 1 : -1; update(); });
-  const combo = comboFields(W, () => update());
-  const row = (d) => {
-    const [label, cls] = STATUS[d.status] || [d.status, ""];
-    return h("tr", {},
-      h("td", {}, h("div", { class: "who" }, star(d.name), img(d.sf, d.name), h("div", {},
-        h("a", { class: "name", href: ctUrl(d.bp), target: "_blank", rel: "noopener" }, d.name),
-        d.foil && h("div", { class: "badges" }, h("span", { class: "badge foil" }, T("Foil")))))),
-      h("td", { class: "wrap2" }, d.set_name),
-      h("td", { class: "num" }, h("b", {}, eur(d.price)), " ", discEl(d)),
-      h("td", { class: "num" }, eur(d.next_price), h("small", { class: "sub2" }, `+${eur(d.saving)}`)),
-      h("td", { class: "num" }, cmCell(d)),
-      h("td", {}, `${c(d.condition)} · ${(d.lang || "").toUpperCase()}`),
-      h("td", {}, countryName(d.country)),
-      h("td", { class: "num" }, d.rv == null ? "–" : h("span", { class: "risk" + (d.rv >= 67 ? " ok" : d.rv >= 34 ? " mid" : "") }, d.rv)),
-      h("td", {}, h("span", { class: "badge " + cls, title: d.end ? T("dal {d}", { d: new Date(d.end).toLocaleString(LOC, { dateStyle: "short", timeStyle: "short" }) }) : null }, label)),
-      h("td", { class: "num" }, new Date(d.first).toLocaleString(LOC, { dateStyle: "short", timeStyle: "short" })),
-      h("td", { class: "num" }, fmtDur(d.dur)),
-      h("td", {}, d.status === "active" ? h("a", { class: "btn sm", href: ctUrl(d.bp), target: "_blank", rel: "noopener" }, T("Compra →")) : ""));
-  };
-  const update = () => {
-    combo.forEach((f) => (f.hidden = W.sort !== "combo"));
-    sortSel.value = W.sort;
-    const q = W.q.trim().toLowerCase();
-    const inProf = all.filter((d) => d.profs.some(([l, k]) => l === W.lang && k === W.cond));
-    const items = sortItems(inProf.filter((d) => (!W.status || d.status === W.status) && (!q || d.name.toLowerCase().includes(q))
-      && (!W.set || d.set_name === W.set) && foilOk(W, d.foil) && priceOk(W, d.price)), W);
-    const gone = inProf.filter((d) => d.status === "sold");
-    count.textContent = T("{n} offerte mostrate · negli ultimi 7 giorni {t}, di cui {a} ancora attive e {g} vendute o ritirate", {
-      n: num(items.length), t: num(inProf.length), a: num(inProf.filter((d) => d.status === "active").length), g: num(gone.length) })
-      + (gone.length ? T(", durata mediana {d}", { d: fmtDur(gone.map((d) => d.dur).sort((x, y) => x - y)[gone.length >> 1]) }) : "");
-    head.replaceChildren(sortHead(W, WEEK_COLS, update, new Set([...ASC, "st"])));
-    pages(body, nav, items, (s) => s.map(row));
-    if (!items.length) body.replaceChildren(h("tr", {}, h("td", { colspan: WEEK_COLS.length, class: "muted" }, T("Nessuna offerta con questi filtri."))));
-  };
-  const profs = [...new Set(all.flatMap((d) => d.profs.map(([l]) => l)))].sort(sortLangs);
-  if (profs.length && !profs.includes(W.lang)) W.lang = profs[0];
-  const sets = [...new Set(all.map((d) => d.set_name))].sort().map((s) => [s, s]);
-  const page = h("section", {},
-    h("h1", {}, T("Migliori della settimana")),
-    h("p", { class: "sub" }, T("Le offerte Zero degli ultimi 7 giorni e che fine hanno fatto: ancora attive, riprezzate, non più un affare o vendute (o ritirate), e quanto sono durate.")),
-    h("p", { class: "muted small" }, T("Lo stato si aggiorna a ogni giro del collector (ogni ora): un'offerta attiva potrebbe essere stata comprata nel frattempo.")),
-    filterBar(W, update, sets, [
-      field(T("Lingua"), sel(W, "lang", (profs.length ? profs : ["en+it"]).map((k) => [k, langLabel(k)]), update)),
-      field(T("Condizioni"), sel(W, "cond", CONDS, update)),
-      field(T("Stato"), sel(W, "status", [["", T("Tutti")], ...Object.entries(STATUS).map(([k, [l]]) => [k, l])], update)),
-      field(T("Ordina per"), sortSel), ...combo]),
-    count,
-    h("div", { class: "tablewrap" }, h("table", { class: "deals" }, head, body)),
-    nav);
   update();
   return page;
 }
@@ -846,7 +731,7 @@ async function verifyPage() {
       h("td", { class: "num" }, num(r.low.n)), h("td", { class: "num" }, pc(r.low.median)), h("td", { class: "num" }, pc(r.low.hit)))))));
   const page = h("section", {},
     h("h1", {}, T("Verifica del radar")),
-    h("p", { class: "sub" }, T("Ogni giorno si annotano rischio e prezzo di 300 carte ad alto rischio (≥ 67) e 300 a basso rischio (< 34). Dopo 7 e 14 giorni si confronta il prezzo: se il radar funziona, le carte ad alto rischio salgono più delle altre. Serve a tarare i pesi del rischio.")),
+    h("p", { class: "sub" }, T("Ogni giorno si annotano rischio e prezzo di 300 carte ad alto rischio (≥ 50) e 300 a basso rischio (< 34). Dopo 7 e 14 giorni si confronta il prezzo: se il radar funziona, le carte ad alto rischio salgono più delle altre. Serve a tarare i pesi del rischio.")),
     h("p", { class: "count" }, T("{n} giorni annotati", { n: num(v.days_logged) })));
   for (const hz of ["7", "14"]) {
     const rows = (v.horizons || {})[hz] || [];
@@ -867,17 +752,19 @@ const HOW = [
     "Per ogni carta (e versione foil o non foil) il sito confronta l'offerta Zero più economica con la seconda offerta Zero più economica, tra le lingue e le condizioni che scegli nei filtri. È un'offerta se:",
     ["risparmi almeno 2 € rispetto alla seconda offerta;",
      "lo sconto è almeno il 37% per una carta da 2 €, e la soglia scende fino al 15% per una carta da 50 € o più;",
-     "ci sono almeno 10 copie Zero tra quelle confrontate (3 per i prodotti sigillati);",
+     "ci sono almeno 10 copie Zero tra quelle confrontate (3 per i prodotti sigillati); ne bastano 2 se il prezzo non supera quello di Cardmarket;",
      "la seconda offerta non costa più di 3 volte la media Cardmarket: così si escludono i prezzi messi a caso;",
-     "la copia più economica costa almeno 0,50 €. Le copie sotto 0,50 € restano comunque nel confronto: se esiste una copia più economica, la carta non è un affare."],
+     "la copia più economica costa almeno 0,50 €. Le copie sotto 0,50 € restano comunque nel confronto: se esiste una copia più economica, la carta non è un affare;",
+     "l'annuncio è tra le offerte da non più di 7 giorni: se in una settimana nessuno lo compra, il sito lo toglie. Torna solo se il venditore abbassa il prezzo di almeno il 10%."],
     "Le carte senza prezzo Cardmarket non generano offerte."],
     en: ["How a deal is found",
     "For each card (and foil or non-foil version) the site compares the cheapest Zero listing with the next cheapest Zero listing, among the languages and conditions you pick in the filters. It is a deal if:",
     ["you save at least €2 compared with the next listing;",
      "the discount is at least 37% for a €2 card, and the threshold falls to 15% for a card of €50 or more;",
-     "there are at least 10 Zero copies among those compared (3 for sealed products);",
+     "there are at least 10 Zero copies among those compared (3 for sealed products); 2 are enough if the price is not above Cardmarket's;",
      "the next listing costs no more than 3 times the Cardmarket average: this rules out random placeholder prices;",
-     "the cheapest copy costs at least €0.50. Copies under €0.50 still count in the comparison: if a cheaper copy exists, the card is not a deal."],
+     "the cheapest copy costs at least €0.50. Copies under €0.50 still count in the comparison: if a cheaper copy exists, the card is not a deal;",
+     "the listing has been a deal for no more than 7 days: if nobody buys it within a week, the site drops it. It comes back only if the seller cuts the price by at least 10%."],
     "Cards with no Cardmarket price never produce deals."] },
   { id: "hot", it: ["Hot right now",
     "La striscia in cima alla home mostra fino a 12 offerte scelte così:",
@@ -930,10 +817,10 @@ const HOW = [
      "The higher of constructed and Commander counts for 75% of the score. The other 25% is the estimated sales over the last 7 days (20 or more = maximum). Cards under €0.30 have no estimated sales and the score uses playability only.",
      "MTGGoldfish lists only the ~150 most played cards of each format and is read once a day: a card outside those lists counts as \"not played\" in that format."]] },
   { id: "radar", it: ["Radar spike e vendite stimate",
-    "Il radar raggruppa le ristampe di valore simile e dà a ogni gruppo un rischio di spike da 0 a 100, calcolato dopo 3 giorni di dati. I pesi sono: copertura dello stock 25, calo dello stock in 7 giorni 25, accelerazione delle vendite 20, distanza da Cardmarket 10, eventi (ban, unban, ristampe) 10, domanda in Commander (EDHREC) 10. Il rischio si calcola solo per i gruppi con almeno 20 copie negli ultimi 7 giorni: con meno copie una sola vendita sembra uno spike. Radar e Movers mostrano all'inizio solo questi gruppi (filtro \"Stock minimo\").",
+    "Il radar raggruppa le ristampe di valore simile e dà a ogni gruppo un rischio di spike da 0 a 100, calcolato dopo 3 giorni di dati. I pesi sono: copertura dello stock 25, calo dello stock in 7 giorni 25, accelerazione delle vendite 20, distanza da Cardmarket 10, eventi (ban, unban, ristampe) 10, domanda in Commander (EDHREC) 10. Il rischio si calcola solo per i gruppi con almeno 20 copie negli ultimi 7 giorni: con meno copie una sola vendita sembra uno spike. Il radar mostra all'inizio solo questi gruppi (filtro \"Stock minimo\"). Se la carta ha più versioni in vendita, il rischio resta alto solo se si muovono anche le altre: una sola versione che si esaurisce non è uno spike. L'etichetta \"CM +…%\" segnala che il prezzo sale anche su Cardmarket.",
     "Le vendite sono stimate dalle offerte: copie calate più metà delle copie delle offerte sparite. Sono stime, non vendite reali. La pagina Verifica controlla nel tempo se le carte ad alto rischio salgono davvero."],
     en: ["Spike radar and estimated sales",
-    "The radar groups reprints of similar value and gives each group a spike risk from 0 to 100, computed after 3 days of data. The weights are: stock coverage 25, stock drop over 7 days 25, sales acceleration 20, gap with Cardmarket 10, events (bans, unbans, reprints) 10, Commander demand (EDHREC) 10. Risk is computed only for groups with at least 20 copies over the last 7 days: with fewer copies a single sale looks like a spike. Radar and Movers start by showing only these groups (\"Minimum stock\" filter).",
+    "The radar groups reprints of similar value and gives each group a spike risk from 0 to 100, computed after 3 days of data. The weights are: stock coverage 25, stock drop over 7 days 25, sales acceleration 20, gap with Cardmarket 10, events (bans, unbans, reprints) 10, Commander demand (EDHREC) 10. Risk is computed only for groups with at least 20 copies over the last 7 days: with fewer copies a single sale looks like a spike. The radar starts by showing only these groups (\"Minimum stock\" filter). If the card has several versions on sale, the risk stays high only if the others move too: a single version selling out is not a spike. The \"CM +…%\" label means the price is rising on Cardmarket too.",
     "Sales are estimated from listings: copies that dropped plus half the copies of listings that vanished. They are estimates, not real sales. The Check page tracks over time whether high-risk cards actually rise."] },
   { id: "update", it: ["Aggiornamenti e avvisi",
     "Il sito legge tutte le espansioni Magic di CardTrader ogni ora, ma CardTrader aggiorna i dati del marketplace circa una volta al giorno. Un'offerta può essere già venduta quando la vedi.",
@@ -943,13 +830,13 @@ const HOW = [
     "The Telegram bot t.me/MTG_radar_bot sends new top deals and alerts on the cards you follow (/segui card name). The bot speaks Italian."] },
   { id: "faq", it: ["Domande frequenti",
     "",
-    ["Perché un'offerta è sparita? Qualcuno l'ha comprata, il venditore l'ha ritirata o ha cambiato prezzo. Migliori della settimana mostra che fine hanno fatto.",
+    ["Perché un'offerta è sparita? Qualcuno l'ha comprata, il venditore l'ha ritirata o ha cambiato prezzo. Oppure era online da più di una settimana: il sito toglie le offerte che nessuno compra in 7 giorni.",
      "È il prezzo più basso ovunque? No: è il prezzo Zero più basso su CardTrader. Confrontalo con Cardmarket usando le colonne CM.",
      "Cosa vuol dire ⚠? Che la copia più economica è in condizione peggiore (MP o peggio) della seconda: lo sconto è in parte dovuto alla condizione.",
      "Il sito è collegato a CardTrader? No, è un progetto indipendente. I link verso CardTrader contengono un codice referral che sostiene il sito senza costi per te."]],
     en: ["FAQ",
     "",
-    ["Why did a deal disappear? Someone bought it, or the seller withdrew it or changed the price. Best of the week shows what happened to it.",
+    ["Why did a deal disappear? Someone bought it, or the seller withdrew it or changed the price. Or it had been up for more than a week: the site drops deals nobody buys within 7 days.",
      "Is it the lowest price anywhere? No: it is the lowest Zero price on CardTrader. Compare it with Cardmarket using the CM columns.",
      "What does ⚠ mean? The cheapest copy is in worse condition (MP or worse) than the next one: part of the discount comes from the condition.",
      "Is the site linked to CardTrader? No, it is an independent project. Links to CardTrader carry a referral code that supports the site at no cost to you."]] },
@@ -973,13 +860,13 @@ async function route() {
   const stl = document.getElementById("stale"); stl.hidden = !stl.textContent.trim();
   const hash = location.hash.slice(1) || "deals";
   const [name, ...rest] = hash.split("/");
-  const key = ["deals", "cheap", "sealed", "how", "week", "radar", "movers", "events", "verify", "card", "mkm"].includes(name) ? name : "deals";
+  const key = ["deals", "cheap", "sealed", "how", "radar", "events", "verify", "card", "mkm"].includes(name) ? name : "deals";
   document.querySelectorAll("#nav a").forEach((a) => a.classList.toggle("on", a.dataset.r === (key === "card" ? "radar" : key)));
   charts.forEach((c) => c.destroy()); charts = []; pending = [];
   app.replaceChildren(h("p", { class: "msg" }, T("Caricamento…")));
   let view;
   try {
-    view = await ({ deals: () => dealsPage(), cheap: () => dealsPage(true), sealed: sealedPage, how: howPage, week: weekPage, radar: radarPage, movers: moversPage, events: eventsPage, verify: verifyPage, mkm: mkmPage, card: () => cardPage(decodeURIComponent(rest.join("/"))) }[key])();
+    view = await ({ deals: () => dealsPage(), cheap: () => dealsPage(true), sealed: sealedPage, how: howPage, radar: radarPage, events: eventsPage, verify: verifyPage, mkm: mkmPage, card: () => cardPage(decodeURIComponent(rest.join("/"))) }[key])();
   } catch (e) {
     view = errBox(e.message || "dati");
   }

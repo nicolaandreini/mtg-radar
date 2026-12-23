@@ -27,42 +27,15 @@ const EN = {
   "Offerte Zero": "Zero deals",
   "Sigillati": "Sealed",
   "Radar spike": "Spike radar",
-  "Movers": "Movers",
   "Eventi": "Events",
   "Verifica": "Check",
   "Come funziona": "How it works",
   "Le mie carte": "My cards",
-  "Migliori della settimana": "Best of the week",
-  "Stato": "Status",
-  "Attiva": "Active",
-  "Attiva ✓": "Active ✓",
-  "Non verificata": "Not verified",
-  "Annuncio ricontrollato live su CardTrader durante l'ultimo aggiornamento: era ancora in vendita a questo prezzo":
-    "Listing re-checked live on CardTrader during the last update: it was still for sale at this price",
-  "Non è stato possibile ricontrollarla live: potrebbe essere già venduta": "It could not be re-checked live: it may already be sold",
-  "Riprezzata": "Repriced",
-  "Non più un affare": "No longer a deal",
-  "Venduta o ritirata": "Sold or withdrawn",
-  "dal {d}": "since {d}",
-  "{n} min": "{n} min",
-  "{h} h {m} min": "{h} h {m} min",
-  "{d} g {h} h": "{d} d {h} h",
-  "Vista il": "Seen on",
-  "Durata": "Duration",
-  "Viste di recente": "Recently seen",
-  "Stato (prima le attive)": "Status (active first)",
   "Punteggio combinato": "Combined score",
   "Combinato: criterio 1": "Combined: criterion 1",
   "Combinato: criterio 2": "Combined: criterion 2",
   "Sconto %": "Discount %",
   "Prezzo più basso": "Lowest price",
-  "{n} offerte mostrate · negli ultimi 7 giorni {t}, di cui {a} ancora attive e {g} vendute o ritirate":
-    "{n} deals shown · {t} in the last 7 days, {a} still active and {g} sold or withdrawn",
-  ", durata mediana {d}": ", median duration {d}",
-  "Le offerte Zero degli ultimi 7 giorni e che fine hanno fatto: ancora attive, riprezzate, non più un affare o vendute (o ritirate), e quanto sono durate.":
-    "Zero deals of the last 7 days and what happened to them: still active, repriced, no longer a deal or sold (or withdrawn), and how long they lasted.",
-  "Lo stato si aggiorna a ogni giro del collector (ogni ora): un'offerta attiva potrebbe essere stata comprata nel frattempo.":
-    "The status is refreshed at every collector run (hourly): an active deal may have been bought in the meantime.",
   "Sezioni": "Sections",
   "Lingua del sito": "Site language",
   "Caricamento…": "Loading…",
@@ -80,11 +53,9 @@ const EN = {
   "Le offerte comparse per ultime, le più recenti prima, con le stesse regole di Hot right now.":
     "The latest deals, newest first, with the same rules as Hot right now.",
   "Offerte sotto 2 €": "Deals under €2",
-  "Carte da 0,10 a 1,99 € su CardTrader Zero, almeno il 37% sotto la successiva offerta Zero e con almeno 0,30 € di risparmio, con almeno 10 copie Zero disponibili. Aggiornate ogni ora.":
-    "Cards from €0.10 to €1.99 on CardTrader Zero, at least 37% below the next Zero listing and saving at least €0.30, with at least 10 Zero copies available. Updated every hour.",
-  "Prezzo 24 h": "Price 24 h",
+  "Carte da 0,10 a 1,99 € su CardTrader Zero, almeno il 37% sotto la successiva offerta Zero e con almeno 0,30 € di risparmio, con almeno 10 copie Zero disponibili (o meno, se il prezzo non supera Cardmarket). Aggiornate ogni ora.":
+    "Cards from €0.10 to €1.99 on CardTrader Zero, at least 37% below the next Zero listing and saving at least €0.30, with at least 10 Zero copies available (or fewer, if the price is not above Cardmarket). Updated every hour.",
   "Prezzo 7 gg": "Price 7 d",
-  "Stock 24 h": "Stock 24 h",
   "Stock 7 gg": "Stock 7 d",
   "Dati aggiornati {ago} ({t})": "Data updated {ago} ({t})",
   "prossimo aggiornamento verso le {n}": "next update around {n}",
@@ -145,8 +116,8 @@ const EN = {
 
   // offerte
   "Offerte CardTrader Zero": "CardTrader Zero deals",
-  "Offerte Zero molto più economiche della successiva offerta Zero nelle lingue e condizioni scelte, con almeno 10 copie Zero disponibili. Aggiornate ogni ora.":
-    "Zero listings much cheaper than the next Zero listing in the chosen languages and conditions, with at least 10 Zero copies available. Updated every hour.",
+  "Offerte Zero molto più economiche della successiva offerta Zero nelle lingue e condizioni scelte, con almeno 10 copie Zero disponibili (o meno, se il prezzo non supera Cardmarket). Aggiornate ogni ora.":
+    "Zero listings much cheaper than the next Zero listing in the chosen languages and conditions, with at least 10 Zero copies available (or fewer, if the price is not above Cardmarket). Updated every hour.",
   "{n} offerte": "{n} deals",
   "Nessuna offerta con questi filtri.": "No deals with these filters.",
   "sotto Cardmarket": "below Cardmarket",
@@ -166,6 +137,7 @@ const EN = {
 
   // radar
   "Rischio": "Risk",
+  "Il prezzo sale anche su Cardmarket: media di ieri rispetto alla media a 7 giorni": "The price is rising on Cardmarket too: yesterday's average vs the 7-day average",
   "Prezzo Zero": "Zero price",
   "Prezzo 7 gg": "Price 7d",
   "Stock": "Stock",
@@ -231,18 +203,6 @@ const EN = {
   "Set in uscita": "Upcoming sets",
   "Nessun set in uscita noto.": "No known upcoming sets.",
 
-  // movers
-  "Prezzo in salita · 24 ore": "Price rising · 24 hours",
-  "Prezzo in salita · 7 giorni": "Price rising · 7 days",
-  "Stock in calo · 24 ore": "Stock falling · 24 hours",
-  "Stock in calo · 7 giorni": "Stock falling · 7 days",
-  "Nessuna carta in questa lista con i filtri scelti.": "No cards in this list with the chosen filters.",
-  "Cardmarket in salita · ieri vs media 7 gg": "Cardmarket rising · yesterday vs 7-day average",
-  "CM ieri": "CM yesterday",
-  "Media Cardmarket di ieri rispetto alla media a 7 giorni: conferma il movimento fuori da CardTrader":
-    "Yesterday's Cardmarket average vs the 7-day average: confirms the move outside CardTrader",
-  "Per le carte con più versioni conta la variazione condivisa dalla maggior parte delle versioni: una versione che si muove da sola non fa salire la carta. 24 ore = le ultime due letture diverse del listino CardTrader, che si aggiorna poche volte al giorno.":
-    "For cards with several versions the change shared by most versions counts: one version moving alone does not move the card. 24 hours = the last two different readings of the CardTrader listings, which refresh a few times a day.",
   // offerte: data di aggiunta, dati nuovi
   "Aggiunta": "Added",
   "Aggiunte di recente": "Recently added",
@@ -253,9 +213,6 @@ const EN = {
   "7 giorni": "7 days",
   "Già presente quando il sito ha iniziato a registrare le offerte": "Already listed when the site started recording deals",
   "Dati nuovi: aggiorna la pagina": "New data: refresh the page",
-  "Le carte che si muovono di più: prezzo Zero in salita e stock in calo, nelle ultime 24 ore e negli ultimi 7 giorni.":
-    "The cards moving the most: Zero price rising and stock falling, over the last 24 hours and the last 7 days.",
-  "Prezzo minimo €": "Minimum price €",
 
   // verifica
   "Giorno del rischio": "Risk day",
@@ -264,8 +221,8 @@ const EN = {
   "salite ≥ 20%": "up ≥ 20%",
   "Rischio basso: carte": "Low risk: cards",
   "Verifica del radar": "Radar check",
-  "Ogni giorno si annotano rischio e prezzo di 300 carte ad alto rischio (≥ 67) e 300 a basso rischio (< 34). Dopo 7 e 14 giorni si confronta il prezzo: se il radar funziona, le carte ad alto rischio salgono più delle altre. Serve a tarare i pesi del rischio.":
-    "Every day the risk and price of 300 high-risk (≥ 67) and 300 low-risk (< 34) cards are logged. After 7 and 14 days the price is compared: if the radar works, high-risk cards rise more than the others. This is used to tune the risk weights.",
+  "Ogni giorno si annotano rischio e prezzo di 300 carte ad alto rischio (≥ 50) e 300 a basso rischio (< 34). Dopo 7 e 14 giorni si confronta il prezzo: se il radar funziona, le carte ad alto rischio salgono più delle altre. Serve a tarare i pesi del rischio.":
+    "Every day the risk and price of 300 high-risk (≥ 50) and 300 low-risk (< 34) cards are logged. After 7 and 14 days the price is compared: if the radar works, high-risk cards rise more than the others. This is used to tune the risk weights.",
   "{n} giorni annotati": "{n} days logged",
   "Dopo {n} giorni": "After {n} days",
   "Disponibile dopo {n} giorni di dati con il rischio calcolato.": "Available after {n} days of data with risk computed.",
@@ -313,8 +270,8 @@ const EN = {
   "Categoria · Set": "Category · Set",
   "Categoria": "Category",
   "Prodotti sigillati": "Sealed products",
-  "Buste, box, bundle, mazzi e prerelease su CardTrader Zero molto più economici della successiva offerta Zero, con almeno 3 copie Zero disponibili.":
-    "Boosters, boxes, bundles, decks and prerelease packs on CardTrader Zero much cheaper than the next Zero listing, with at least 3 Zero copies available.",
+  "Buste, box, bundle, mazzi e prerelease su CardTrader Zero molto più economici della successiva offerta Zero, con almeno 3 copie Zero disponibili (o 2, se il prezzo non supera Cardmarket).":
+    "Boosters, boxes, bundles, decks and prerelease packs on CardTrader Zero much cheaper than the next Zero listing, with at least 3 Zero copies available (or 2, if the price is not above Cardmarket).",
   "Nessuna offerta sui sigillati al momento.": "No sealed deals right now.",
   "Cerca prodotto…": "Search product…",
   // rifiniture

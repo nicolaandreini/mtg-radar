@@ -84,6 +84,22 @@ def test_deal_guards():
     assert set(lang_profiles(ls)) == {"all", "en+it", "en", "jp"}
 
 
+def test_deal_missed():
+    # thin pool: fine when Cardmarket confirms the price, not when it is above
+    thin = [L(1, 1466), L(2, 8064)]
+    assert find_deal(thin, cm=2914)["price"] == 1466 and find_deal(thin, cm=1400) is None and find_deal([L(1, 1466)], cm=2914) is None
+    # two listings at the same lowest price are both bargains; the better condition is shown
+    tie = find_deal([L(1, 1008, "Played", qty=5), L(2, 1008, qty=5), L(3, 1411)])
+    assert tie["product_id"] == 2 and tie["next_price"] == 1411
+    assert find_deal([L(1, 1008, qty=5), L(2, 1008, qty=5)]) is None  # nothing dearer to compare with
+
+
+def test_first_seen():
+    assert first_seen(None, 1000, "t2") == ["t2", 1000] and first_seen(["t1", 1000], 950, "t2") == ["t1", 1000]
+    assert first_seen(["t1", 1000], 900, "t2") == ["t2", 900]  # price cut: a new deal
+    assert first_seen(["", None], 500, "t2") == ["", 500]  # saved without a price
+
+
 def test_deal_conds():
     ls = [L(1, 100, "Poor", qty=10), L(2, 300, "Moderately Played", qty=10), L(3, 1000), L(4, 1200, "Slightly Played")]
     assert find_deal(ls)["price"] == 100  # all conditions: Poor 1,00 vs MP 3,00
@@ -149,6 +165,16 @@ def test_risk():
     assert risk_score(hot, [{"date": "2026-01-05", "type": "reprint"}], "2026-01-10") < r
     assert risk_score(hot, [{"date": "2025-01-05", "type": "reprint"}], "2026-01-10") == r
     assert risk_score(hot, [{"date": "2026-01-05", "type": "unban"}], "2026-01-10") > r
+
+
+def test_market_risk():
+    hot, still = _s([100, 80, 60, 40, 20], [20] * 5), _s([100] * 5, [0] * 5)
+    day, own = "2026-01-10", risk_score(_s([100, 80, 60, 40, 20], [20] * 5), [], "2026-01-10")
+    assert market_risk([hot], [], [], day) == own  # the card's only version
+    assert market_risk([hot], [_s([0] * 5, [0] * 5), still[:2]], [], day) == own  # the others: sold out long ago, or just printed
+    assert market_risk([hot], [still], [], day) == 0 and market_risk([hot, still], [], [], day) == 0  # one version alone
+    assert market_risk([hot], [hot], [], day) == own and market_risk([hot, hot, still], [], [], day) > 0
+    assert market_risk([_s([3, 2, 1], [1] * 3)], [hot], [], day) is None
 
 
 def test_resale():
@@ -235,12 +261,15 @@ if __name__ == "__main__":
     test_deal()
     test_deal_guards()
     test_deal_conds()
+    test_deal_missed()
+    test_first_seen()
     test_ref_verify()
     test_change7()
     test_estimate_sales()
     test_group_variants()
     test_group_series()
     test_risk()
+    test_market_risk()
     test_resale()
     test_diff_events()
     test_hot_pick()

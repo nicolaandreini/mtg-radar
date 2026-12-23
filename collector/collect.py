@@ -28,11 +28,10 @@ EVENT_DAYS = 90
 SITE_DAYS = 120  # per-group series kept in the site shards
 STATE_SHARDS = 64
 SITE_SHARDS = 512
-WEEK_DAYS = 7      # "Migliori della settimana": deals of the last 7 days and what happened to them
+DEAL_DAYS = 7  # a deal nobody bought in a week is not a deal: dropped from the site
 RISK_LOG_DAYS = 60  # radar verification
 RADAR_COLS = ["gid", "name", "foil", "sets", "set_names", "bp", "sf", "price", "cm", "stock", "stock_zero", "sales7", "cover",
-              "risk", "stock_chg7", "price_chg7", "stock_chg1", "price_chg1", "edh", "fmt", "spark", "stale_price", "stock_max7",
-              "cm_chg1"]
+              "risk", "stock_chg7", "price_chg7", "edh", "fmt", "spark", "stale_price", "stock_max7", "cm_chg1"]
 
 
 def _write(path, text, gz=False):
@@ -129,14 +128,14 @@ def deal_sets(ls, cm):
 RECHECK_S = None  # time budget for live rechecks in seconds; None = every card with a deal (~15k cards, ~30 min at 8 req/s)
 
 
-def recheck(recs, budget=RECHECK_S, live_prices=None):
-    """The per-expansion feed lags, so a sold listing can still look like a deal: every card with a deal is re-read live
+def recheck(recs, budget=RECHECK_S, expired=lambda d: False):
+    """The per-expansion feed lags, so a sold listing can still look like a deal: every card with a deal (not counting the expired ones,
+    which the site does not show) is re-read live
     (one call per card), English+Italian first, then all languages, best discount first, until the time budget (if any) runs out.
-    Rechecked records get live=True; live_prices, if given, gets {bp: {listing id: cents}} of the rechecked cards.
     Returns [rechecked, cards with deals]."""
     by_bp, score = defaultdict(list), {}
     for r in recs:
-        ds = list(r["deals"].items()) + list(r["cheap"].items())
+        ds = [x for x in [*r["deals"].items(), *r["cheap"].items()] if not expired(x[1])]
         if ds:
             by_bp[r["bp"]].append(r)
             score[r["bp"]] = max([score.get(r["bp"], (False, False, 0))] + [(kl == "en+it", kl == "all", d["discount"]) for (kl, _), d in ds])
@@ -151,9 +150,6 @@ def recheck(recs, budget=RECHECK_S, live_prices=None):
             return False
         for r in by_bp[bp]:
             r["deals"], r["cheap"] = deal_sets([p for p in live if _foil(p) == r["foil"]], r["cm"])
-            r["live"] = True
-        if live_prices is not None:
-            live_prices[bp] = {p["id"]: p["price"]["cents"] for p in live}
         return True
 
     with ThreadPoolExecutor(max_workers=4) as pool:
@@ -162,13 +158,14 @@ def recheck(recs, budget=RECHECK_S, live_prices=None):
 
 
 def fetch_expansion(exp, cat, idx, tracked=frozenset(), cmk=None, watch_pids=frozenset()):
-    """Returns (variant records, snapshot rows, sealed deals, {listing id: cents} for watch_pids). Raw payloads never leave this function.
+    """Returns (variant records, snapshot rows, sealed deals, ids in watch_pids still listed). Raw payloads never leave this function.
     Tracked variants with no listings today get a sold-out record (price None, stock 0)."""
     all_bps = ct.blueprints(exp["id"])
     bps = {b["id"]: b for b in all_bps if b.get("category_id") == cat}
     sealed_bps = {b["id"]: b for b in all_bps if b.get("category_id") in SEALED_CATS}
-    by, sealed_ls = defaultdict(list), {}
+    by, sealed_ls, listed = defaultdict(list), {}, set()
     for key, listings in ct.products(exp["id"]).items():
+        listed |= {p["id"] for p in listings} & watch_pids
         if int(key) in bps:
             for p in listings:
                 by[(int(key), _foil(p))].append(p)
@@ -178,7 +175,7 @@ def fetch_expansion(exp, cat, idx, tracked=frozenset(), cmk=None, watch_pids=fro
         for foil in (False, True):
             if f"{bp}:{'f' if foil else 'n'}" in tracked:
                 by.setdefault((bp, foil), [])
-    recs, snap, prices = [], [], {}
+    recs, snap = [], []
     for (bp, foil), ls in by.items():
         b = bps[bp]
         vk = f"{bp}:{'f' if foil else 'n'}"
@@ -193,7 +190,6 @@ def fetch_expansion(exp, cat, idx, tracked=frozenset(), cmk=None, watch_pids=fro
                      "stock_zero": sum(p["quantity"] for p in ls if logic.is_zero(p)),
                      "deals": deals, "cheap": cheap})
         snap += [(p["id"], vk, p["quantity"], exp["id"]) for p in ls]
-        prices.update((p["id"], p["price"]["cents"]) for p in ls if p["id"] in watch_pids)
     sealed = []
     for bp, ls in sealed_ls.items():
         b = sealed_bps[bp]
@@ -204,7 +200,7 @@ def fetch_expansion(exp, cat, idx, tracked=frozenset(), cmk=None, watch_pids=fro
                     "img": b.get("image_url"), "cm": cm, "cm_low": cm_low, "prof": kl, **d}
                    for kl, langs in logic.lang_profiles(ls).items()
                    if (d := logic.find_deal(ls, langs, cm, min_copies=logic.MIN_COPIES_SEALED))]
-    return recs, snap, sealed, prices
+    return recs, snap, sealed, listed
 
 
 def _read_snapshot(path):
@@ -250,49 +246,6 @@ def save_history(state, history):
     legacy = os.path.join(state, "history.json.gz")
     if os.path.exists(legacy):  # migrated
         os.remove(legacy)
-
-
-# deal summary kept in the log; the user's default profile wins when the same listing is a deal in several
-PREF = [("en+it", "nm-sp-mp"), ("all", "nm-sp-mp"), ("all", "all")]
-KEEP = ["bp", "name", "set_name", "sf", "foil", "price", "next_price", "discount", "saving", "lang", "condition", "cm", "cm_low",
-        "qty", "country", "rv"]
-
-
-def update_deal_log(log, deals, prices, live, ok_ids, now):
-    """Tracks each deal listing: active while it is a deal; then sold (listing gone: sold or removed),
-    repriced (still listed at another price) or ended (same price, no longer a deal). The listing's price now comes from
-    the live recheck of its card if there was one (live: {bp: {id: cents}}), else from the expansion feed (prices).
-    Returns the last WEEK_DAYS days."""
-    iso = now.strftime("%Y-%m-%dT%H:%M:%SZ")
-    cur = {}
-    for d in deals:
-        e = cur.setdefault(str(d["product_id"]), {"d": None, "profs": [], "exp": d.get("exp")})
-        e["profs"].append([d["prof"], d["pc"]])
-        if e["d"] is None or (d["prof"], d["pc"]) in PREF[:1]:
-            e["d"] = {k: d.get(k) for k in KEEP}
-    for pid, e in log.items():
-        if e["status"] != "active" or pid in cur:
-            continue
-        bp = e["d"]["bp"]
-        if bp in live:
-            now_price = live[bp].get(int(pid))
-        elif e.get("exp") in ok_ids:
-            now_price = prices.get(int(pid))
-        else:
-            continue  # its expansion was not fetched this run: unknown, stays active
-        e["status"] = "sold" if now_price is None else "repriced" if now_price != e["d"]["price"] else "ended"
-        e["end"] = iso
-    for pid, c in cur.items():
-        e = log.get(pid)
-        if e and e["status"] == "active":
-            e.update(last=iso, profs=c["profs"], d=c["d"])
-        else:
-            log[pid] = {"d": c["d"], "profs": c["profs"], "exp": c["exp"], "first": iso, "last": iso, "status": "active"}
-    cut = (now - timedelta(days=WEEK_DAYS)).strftime("%Y-%m-%dT%H:%M:%SZ")
-    for pid in [p for p, e in log.items() if e["last"] < cut]:
-        del log[pid]
-    return sorted(({**e["d"], "product_id": int(p), "profs": e["profs"], "first": e["first"], "last": e["last"],
-                    "status": e["status"], "end": e.get("end")} for p, e in log.items()), key=lambda x: x["first"], reverse=True)
 
 
 def update_risk_log(state, radar, today):
@@ -357,8 +310,11 @@ def main(argv=None):
     cat = ct.single_card_category_id()
 
     tracked = set(history)
-    deal_log = _load(st("deal_log.json"), {})
-    watch_pids = {int(k) for k, e in deal_log.items() if e["status"] == "active"}
+    prev_fs = {k: v if isinstance(v, list) else [v, None] for k, v in _load(st("first_seen.json"), {}).items()}  # str: saved before prices were
+    iso = now.strftime("%Y-%m-%dT%H:%M:%SZ")
+    cut = (now - timedelta(days=DEAL_DAYS)).strftime("%Y-%m-%dT%H:%M:%SZ")
+    seen = lambda d: logic.first_seen(prev_fs.get(str(d["product_id"])), d["price"], iso)
+    watch_pids = {int(k) for k in prev_fs}
 
     def work(exp):
         try:
@@ -370,7 +326,7 @@ def main(argv=None):
     with ThreadPoolExecutor(max_workers=3) as pool:
         results = list(pool.map(work, exps))
 
-    recs, snap, sealed, prices, ok_ids, failed = [], [], [], {}, set(), 0
+    recs, snap, sealed, listed, ok_ids, failed = [], [], [], set(), set(), 0
     for exp, res in results:
         if res is None:
             failed += 1
@@ -378,12 +334,11 @@ def main(argv=None):
             recs += res[0]
             snap += res[1]
             sealed += res[2]
-            prices.update(res[3])
+            listed |= res[3]
             ok_ids.add(exp["id"])
     if failed > max(10, len(exps) // 20):  # before any state write: keep yesterday's data rather than publish a hollow run
         sys.exit(f"too many failed expansions: {failed}/{len(exps)}")
-    live_prices = {}
-    rechecked = recheck(recs, live_prices=live_prices)
+    rechecked = recheck(recs, expired=lambda d: seen(d)[0] < cut)
     print(f"live recheck: {rechecked[0]}/{rechecked[1]} cards with deals")
 
     # sales vs previous snapshot (none -> all 0)
@@ -454,6 +409,9 @@ def main(argv=None):
     # a tracked variant with no price today (sold out, or no NM/EN Zero offer) groups at its last known price,
     # so it stays in its group and the gid and the group series do not change; "now" is today's real price
     cands = [dict(r, now=r["price"], price=last_price(r["vk"]) if r["price"] is None else r["price"]) for r in recs]
+    by_card = defaultdict(set)
+    for r in recs:
+        by_card[r["name"], r["foil"]].add(r["vk"])
     for g in logic.group_variants(cands):  # each group sorted by grouping price
         live = [v for v in g if v["now"] is not None]
         cheap = min(live, key=lambda v: v["now"]) if live else g[0]
@@ -472,8 +430,9 @@ def main(argv=None):
                "stock": stock, "stock_zero": sum(v["stock_zero"] for v in g), "stock_max7": max(x[3] for x in last7),
                "sales7": sales7,
                "cover": round(stock / (sales7 / len(last7)), 1) if sales7 else None,
-               "risk": logic.risk_score(series, ev_by_name.get(cheap["name"], []), today,
-                                        curr_names.get(cheap["name"], {}).get("edh")),
+               "risk": logic.market_risk([history.get(v["vk"], []) for v in g],
+                                         [history.get(vk, []) for vk in by_card[cheap["name"], cheap["foil"]] - {v["vk"] for v in g}],
+                                         ev_by_name.get(cheap["name"], []), today, curr_names.get(cheap["name"], {}).get("edh")),
                "stock_chg7": logic.change7([x[3] for x in series]),
                # price: the change most versions share, not the group's lowest price (logic.consensus)
                "price_chg7": logic.consensus(vchg(v, 7) for v in g),
@@ -503,20 +462,20 @@ def main(argv=None):
 
     flat = lambda k: sorted(({"bp": r["bp"], "name": r["name"], "set": r["set"], "set_name": r["set_name"],
                               "foil": r["foil"], "sf": r["sf"], "cm": r["cm"], "cm_low": r["cm_low"], "exp": r["exp"], "prof": kl, "pc": kc,
-                              "live": r.get("live", False),
                               **play(r), **d}
                              for r in recs for (kl, kc), d in r[k].items()),
                             key=lambda d: -d["saving"])
     deals, cheap = flat("deals"), flat("cheap")
-    # New deals: when each deal listing (any page, any profile) was first seen; None = already there before tracking began.
-    # ponytail: a listing in an expansion that failed this run drops out and comes back as new; fine while failures are rare
-    fs_path = st("first_seen.json")
-    prev_fs = _load(fs_path, None)
-    iso = now.strftime("%Y-%m-%dT%H:%M:%SZ")
-    first = {str(d["product_id"]): (prev_fs.get(str(d["product_id"]), iso) if prev_fs is not None else "") for d in deals + cheap}
-    _write(fs_path, _dump(first))
-    for d in deals + cheap:
-        d["first"] = first[str(d["product_id"])] or None
+    # when each deal listing (any page, any profile) was first seen ("" = before tracking began); kept as long as the listing
+    # exists, so an old deal that stops being one for a while does not come back as new, unless its price is cut.
+    # Older than DEAL_DAYS: dropped.
+    # shortcut: a listing in an expansion that failed this run comes back as new; fine while failures are rare
+    first = {k: v for k, v in prev_fs.items() if int(k) in listed}
+    for d in deals + cheap + sealed:
+        first[str(d["product_id"])] = s = seen(d)
+        d["first"] = s[0]
+    _write(st("first_seen.json"), _dump(first))
+    deals, cheap, sealed = ([d for d in ds if d["first"] >= cut] for ds in (deals, cheap, sealed))
 
     out = lambda f: os.path.join(a.out, f)
     hdir = out("history")
@@ -529,7 +488,7 @@ def main(argv=None):
     # radar as columns + rows: the same 63k records without repeating the keys (about half the size)
     _write(out("radar.json"), _dump({"cols": RADAR_COLS, "rows": [[r.get(c) for c in RADAR_COLS] for r in radar]}))
     _write(out("deals.json"), _dump(columns(deals)))
-    newest = lambda ds, lo: logic.hot_pick([d for d in ds if d["first"]], curr_names, lo=lo, newest=True)
+    newest = lambda ds, lo: logic.hot_pick(ds, curr_names, lo=lo, newest=True)
     _write(out("cheap.json"), _dump(columns(cheap)))
     _write(out("hot.json"), _dump(logic.hot_pick(deals, curr_names)))
     _write(out("hot_cheap.json"), _dump(logic.hot_pick(cheap, curr_names, lo=0)))
@@ -542,9 +501,7 @@ def main(argv=None):
                                     "variants": len(recs), "deals": sum(d["prof"] == "all" and d["pc"] == "nm-sp-mp" for d in deals),
                                     "rechecked": rechecked,
                                     "finished": datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")}))
-    week = update_deal_log(deal_log, deals, prices, live_prices, ok_ids, now)
-    _write(st("deal_log.json"), _dump(deal_log))
-    _write(out("week.json"), _dump(columns(week)))
+    mine = []
     if cmk and os.path.exists(a.mkm):  # without the guide, keep yesterday's mkm.json and its trend history
         try:
             stock = _load(a.mkm, {})
@@ -555,7 +512,7 @@ def main(argv=None):
             print(f"mkm stock skipped: {type(e).__name__} {e}", file=sys.stderr)
     verify = update_risk_log(a.state, radar, today)
     _write(out("verify.json"), _dump(verify))
-    notify.run(a.state, radar, deals, today, bp_gid)
+    notify.run(a.state, radar, deals, today, bp_gid, mine)
     print(f"ok={len(ok_ids)} failed={failed} variants={len(recs)} radar={len(radar)} deals={len(deals)}")
 
 

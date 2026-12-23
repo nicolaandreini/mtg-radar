@@ -2,7 +2,8 @@
 
 Commands: /segui <carta>, /smetti <carta>, /lista, /soglia <0-100>, /aiuto.
 Alerts: new top-10 deals (English + Italian, NM+SP+MP, biggest discount among those <= Cardmarket +5%), followed cards (risk over the threshold, stock -20% or
-price +15% in a day, deals), and once a day your own CardTrader listings (price rising, or yours under the Zero minimum).
+price +15% in a day, deals), and once a day your own CardTrader listings (price rising, or yours under the Zero minimum)
+and your Cardmarket stock (trend well above your price).
 Only dedupe keys and the watch list are stored (state/telegram.json); the inventory is never written to disk.
 """
 import html
@@ -20,12 +21,13 @@ API = "https://api.telegram.org/bot{}/{}"
 DEFAULT_PROFILE = ("en+it", "nm-sp-mp")  # same defaults as the site
 KEEP_DAYS = 7  # a key is not re-sent for 7 days
 CM_TOL = 1.05  # "in line with Cardmarket": at most 5% above the avg7 (same as the site)
+MKM_UP, MKM_MIN = 1.15, 50  # your Cardmarket card: trend at least 15% and 0,50 euro above your price
 HELP = ("<b>MTG Radar</b>: comandi\n"
         "/segui &lt;carta&gt; — avvisi su una carta (rischio, stock, prezzo, offerte)\n"
         "/smetti &lt;carta&gt; — smetti di seguirla\n"
         "/lista — carte seguite e soglia\n"
         "/soglia &lt;0-100&gt; — rischio minimo per l'avviso (ora {risk_min})\n"
-        "Ricevi anche le nuove top 10 offerte e, una volta al giorno, gli avvisi sulle tue carte in vendita.")
+        "Ricevi anche le nuove top 10 offerte e, una volta al giorno, gli avvisi sulle tue carte in vendita su CardTrader e Cardmarket.")
 
 
 def _call(token, method, **params):
@@ -85,8 +87,9 @@ def _deal_line(d):
             f"<a href=\"{_link(d['bp'])}\">Compra</a>")
 
 
-def alerts(cfg, radar, deals, today, inv=None, bp_gid=None):
-    """-> [(dedupe key, html line)] for this run. inv: your CardTrader products, only once a day."""
+def alerts(cfg, radar, deals, today, inv=None, bp_gid=None, mkm=None):
+    """-> [(dedupe key, html line)] for this run. inv: your CardTrader products, mkm: your Cardmarket
+    stock (mkm.rows), both only once a day."""
     out = []
     mine = [d for d in deals if (d.get("prof"), d.get("pc")) == DEFAULT_PROFILE]
     # best = biggest discount on the next Zero offer, among those at or below Cardmarket avg7 (+5%), like the site
@@ -118,6 +121,11 @@ def alerts(cfg, radar, deals, today, inv=None, bp_gid=None):
             out.append((f"inv-up:{g['gid']}", f"💼 {who}: prezzo Zero +{round(g['price_chg7'] * 100)}% in 7 giorni, ora {_eur(g['price'])}"))
         if g.get("price") and p["price"] < 0.9 * g["price"]:
             out.append((f"inv-low:{p['id']}", f"💼 {who}: sei sotto il minimo Zero di {_eur(g['price'])}"))
+    low = [r for r in mkm or [] if r.get("trend") and r["trend"] >= MKM_UP * r["eur"] and r["trend"] - r["eur"] >= MKM_MIN
+           and f"mkm:{r['a']}" not in cfg["sent"]]
+    for r in sorted(low, key=lambda r: r["eur"] - r["trend"])[:10]:
+        out.append((f"mkm:{r['a']}", f"🏷 <b>{html.escape(r['n'])}</b>{' foil' if r.get('f') else ''}: su Cardmarket la vendi a {_eur(r['eur'])}, "
+                                     f"il trend è {_eur(r['trend'])} · <a href=\"{html.escape(r['url'])}\">Cardmarket</a>"))
     seen, uniq = set(), []
     for k, line in out:
         if k not in seen:
@@ -126,7 +134,7 @@ def alerts(cfg, radar, deals, today, inv=None, bp_gid=None):
     return uniq
 
 
-def run(state, radar, deals, today, bp_gid):
+def run(state, radar, deals, today, bp_gid, mkm=None):
     token, chat = os.environ.get("TELEGRAM_TOKEN", "").strip(), os.environ.get("TELEGRAM_CHAT_ID", "").strip()
     if not token or not chat:
         return
@@ -148,7 +156,9 @@ def run(state, radar, deals, today, bp_gid):
             except Exception as e:
                 print(f"telegram: inventory failed: {type(e).__name__}", file=sys.stderr)
             cfg["inv_day"] = today
-        new = [(k, line) for k, line in alerts(cfg, radar, deals, today, inv, bp_gid) if k not in cfg["sent"]]
+        else:
+            mkm = None
+        new = [(k, line) for k, line in alerts(cfg, radar, deals, today, inv, bp_gid, mkm) if k not in cfg["sent"]]
         if new:
             send(token, chat, [f"<b>MTG Radar</b> · {len(new)} novità"] + [line for _, line in new])
             for k, _ in new:

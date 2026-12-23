@@ -78,7 +78,6 @@ assert load_radar()[0]["sets"] in (["aaa"], ["bbb"])
 assert len(os.listdir(st + "/history")) == 64 and not os.path.exists(st + "/history.json.gz")
 shard = json.load(open(out + f"/history/{zlib.crc32(b'Bolt') % 512}.json"))  # site shard: radar record + series
 assert shard["Bolt|n|10"]["radar"]["price"] == 100 and len(shard["Bolt|n|10"]["series"]) == 1
-assert os.path.exists(out + "/week.json") and os.path.exists(st + "/deal_log.json")
 
 qty[1] = 6  # (b) same day, 4 sold; then 3 more sold: sales accumulate
 collect.main(args)
@@ -183,7 +182,6 @@ ct.products = lambda e: {"10": [Z(1, 300, 9, mtg_language="en", condition="Near 
 collect.main(args)
 deals = rows_of("deals.json")
 assert deals and all(d["cm_low"] == 180 for d in deals), deals
-assert not deals[0]["live"]  # live recheck offline here: not verified
 assert deals[0]["meta"] == [["modern", 0.26, 3.5]] and deals[0]["rv"] > 0 and "sales7" in deals[0] and "edh" in deals[0], deals[0]
 assert rows_of("cheap.json") == []  # Bolt 3 euro: not under 2 euro
 assert [d["name"] for d in json.load(open(out + "/hot.json"))] == ["Bolt"]  # NM, 3 < 6 euro avg7, legal in modern
@@ -192,10 +190,7 @@ assert any(x["name"] == "A Box" and x["prof"] == "all" and x["price"] == 3000 an
            and x["qty"] == 1 for x in s), s
 assert all(x["name"] != "A Playmat" for x in s)  # accessories are not sealed products
 assert {g["name"] for g in load_radar()} == {"Bolt"} and not any(k.startswith(("11:", "12:")) for k in hist())
-# new deals: the first run knows no previous deals (nothing is new), then a new listing is a new deal
-assert json.load(open(out + "/new.json")) == [] and json.load(open(out + "/hot_cheap.json")) == [] == json.load(open(out + "/new_cheap.json"))
-collect.main(args)
-assert json.load(open(out + "/new.json")) == []  # same listings: not new
+assert json.load(open(out + "/hot_cheap.json")) == [] == json.load(open(out + "/new_cheap.json"))
 ct.products = lambda e: {"10": [Z(9, 300, 9, mtg_language="en", condition="Near Mint"), Z(2, 1000, 1, mtg_language="en", condition="Near Mint")]}
 collect.main(args)
 nw = json.load(open(out + "/new.json"))
@@ -206,9 +201,28 @@ ct.blueprint_products = lambda bp: {"10": [Z(2, 1000, 1, mtg_language="en", cond
 collect.main(args)
 assert rows_of("deals.json") == [] and json.load(open(out + "/new.json")) == []
 assert json.load(open(out + "/meta.json"))["rechecked"] == [1, 1]
-wk = {d["product_id"]: d for d in rows_of("week.json")}
-assert wk[9]["status"] == "sold" and wk[9]["end"], wk  # the week page knows the deal of the previous run is gone
 ct.blueprint_products = _offline
+# a deal older than a week is dropped (cards and sealed), and does not come back as new after a run in which it was no deal
+box = {"11": [Z(3, 3000, 1, mtg_language="en"), Z(4, 6000, 1, mtg_language="en"), Z(5, 6100, 1)]}
+feed = lambda nxt: lambda e: {"10": [Z(9, 300, 9, mtg_language="en", condition="Near Mint"), Z(2, nxt, 1, mtg_language="en", condition="Near Mint")], **box}
+ct.products = feed(1000)
+collect.main(args)
+assert rows_of("deals.json") and json.load(open(out + "/sealed.json"))
+fs = json.load(open(st + "/first_seen.json"))
+assert {"3", "9"} <= set(fs), fs
+json.dump({**fs, "9": [(datetime.now(timezone.utc) - timedelta(days=8)).strftime("%Y-%m-%dT%H:%M:%SZ"), 300], "3": ""}, open(st + "/first_seen.json", "w"))  # "3": saved in the old format
+meta3 = lambda: json.load(open(out + "/meta.json"))
+for nxt in (1000, 310, 1000):
+    ct.products = feed(nxt)
+    collect.main(args)
+    assert rows_of("deals.json") == [] == json.load(open(out + "/sealed.json")) == json.load(open(out + "/new.json"))
+    assert meta3()["rechecked"] == [0, 0]  # no live call for an expired deal
+ct.products = lambda e: {"10": [Z(9, 250, 9, mtg_language="en", condition="Near Mint"), Z(2, 1000, 1, mtg_language="en", condition="Near Mint")], **box}
+collect.main(args)
+assert {d["price"] for d in rows_of("deals.json")} == {250}  # price cut from 3 to 2,50 euro: back as a new deal
+ct.products = lambda e: {}  # sold: forgotten
+collect.main(args)
+assert json.load(open(st + "/first_seen.json")) == {}
 # (j) Cardmarket reference: avg7 from any id beats a trend-only id; trend only when no id has avg7
 cmk = {1: (None, None, 100, None, 300, None), 2: (250, None, 180, None, 260, None)}
 assert collect.cm_prices({"card_market_ids": [1, 2]}, False, cmk) == (250, 180)
@@ -231,10 +245,10 @@ assert all(len(v) == 1 for v in hist().values()), hist()
 listed[2] = 125  # +13.6%, still within the 1.25 group ratio
 collect.main(args)
 g = load_radar()[0]
-assert len(hist()["20:n"]) == 2 and g["price_chg1"] == 0.0, g
+assert len(hist()["20:n"]) == 2 and g["price_chg7"] == 0.0, g
 listed[1] = listed[2] = 400  # over 3x Cardmarket (1 euro): lone high listings, not a rise
 collect.main(args)
-assert load_radar()[0]["price_chg1"] is None and load_radar()[0]["price_chg7"] is None
+assert load_radar()[0]["price_chg7"] is None
 print("ok")
 
 # ---- Telegram bot: commands and alerts (pure functions, no network) ----
@@ -258,6 +272,9 @@ assert set(al) == {"deal:9", f"risk:{g['gid']}", f"stock:{g['gid']}:2026-12-01",
                    f"inv-up:{g['gid']}", "inv-low:1"}, al
 assert "share_code=nicolaninoandreini" in al["deal:9"]  # referral on every CardTrader link
 cfg["risk_min"] = 90
+own = [{"a": i, "n": "Bolt <x>", "url": "https://c/x", "f": False, "eur": 100, "trend": t} for i, t in enumerate([114, 149, 160, 200, None])]
+assert [k for k, _ in notify.alerts(cfg, [], [], "2026-12-01", mkm=own)] == ["mkm:3", "mkm:2"]  # +15% and +0,50 euro, widest gap first
+assert [k for k, _ in notify.alerts(dict(cfg, sent={"mkm:3": "2026-12-01"}), [], [], "2026-12-01", mkm=own)] == ["mkm:2"]
 assert f"risk:{g['gid']}" not in dict(notify.alerts(cfg, [g], [], "2026-12-01"))
 print("ok")
 
@@ -288,18 +305,3 @@ try:
 except ValueError:
     pass
 goldfish._get = real_get
-
-# ---- deal log ("Migliori della settimana"): active -> sold / repriced / ended; a live recheck beats the lagging feed ----
-now0 = datetime(2026, 12, 1, 10, tzinfo=timezone.utc)
-log = {}
-mk = lambda pid, price, exp=1, bp=1: {"product_id": pid, "prof": "en+it", "pc": "nm-sp-mp", "exp": exp, "bp": bp, "name": "X",
-                                      "set_name": "S", "sf": None, "foil": False, "price": price, "next_price": 900, "discount": .5,
-                                      "saving": 400, "lang": "en", "condition": "Near Mint", "cm": 800, "qty": 1, "country": "IT", "rv": 50}
-w = collect.update_deal_log(log, [mk(1, 400), mk(2, 400), mk(3, 400), mk(4, 400, exp=2), mk(5, 400, bp=7)], {}, {}, {1, 2}, now0)
-assert [x["status"] for x in w] == ["active"] * 5 and w[0]["rv"] == 50
-# 5: still in the feed at the same price, but the live recheck of its card no longer has it -> sold
-w = {x["product_id"]: x for x in collect.update_deal_log(log, [], {2: 450, 3: 400, 5: 400}, {7: {9: 100}}, {1}, now0 + timedelta(hours=1))}
-assert w[1]["status"] == "sold" and w[2]["status"] == "repriced" and w[3]["status"] == "ended" and w[4]["status"] == "active"
-assert w[5]["status"] == "sold" and w[5]["end"] == "2026-12-01T11:00:00Z"
-assert collect.update_deal_log(log, [], {}, {}, {1, 2}, now0 + timedelta(days=8)) == []  # older than 7 days: dropped
-print("ok")

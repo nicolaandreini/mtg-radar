@@ -57,7 +57,7 @@ jobs:
       - name: Publish data branch
         if: github.event_name != 'push'
         run: |
-          cd state && rm -rf .git && git init -q -b data && git add -A ':!snapshot.csv.gz' ':!snapshot.id' \
+          cd state && rm -rf .git deal_log.json data/week.json && git init -q -b data && git add -A ':!snapshot.csv.gz' ':!snapshot.id' \
             && git -c user.name=github-actions -c user.email=github-actions@users.noreply.github.com commit -qm "data $(date -u +%F)" \
             && git push -f "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}" data
       # after the publish: a snapshot is cached only once its run.id is on the data branch
